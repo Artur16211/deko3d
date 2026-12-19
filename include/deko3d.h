@@ -1464,6 +1464,11 @@ void dkSwapchainDestroy(DkSwapchain obj);
 void dkSwapchainAcquireImage(DkSwapchain obj, int* imageSlot, DkFence* fence);
 void dkSwapchainSetCrop(DkSwapchain obj, int32_t left, int32_t top, int32_t right, int32_t bottom);
 void dkSwapchainSetSwapInterval(DkSwapchain obj, uint32_t interval);
+// Uses only the first numActive images (at least 2) of those the swapchain was created with, e.g. double buffering
+// with a triple buffered swapchain; acquiring returns slots below numActive. No image may be acquired when this is
+// called and the GPU must be done presenting the images that stop being used.
+void dkSwapchainSetNumActiveImages(DkSwapchain obj, uint32_t numActive);
+uint32_t dkSwapchainGetNumActiveImages(DkSwapchain obj);
 
 DK_CONSTEXPR uint64_t dkTimestampToNs(uint64_t ts) {
 	return (ts * 625) / 384;

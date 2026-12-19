@@ -9,9 +9,12 @@ class Swapchain : public ObjBase
 	NWindow* m_nwin;
 	DkImage const** m_images;
 	uint32_t m_numImages;
+	uint32_t m_numActive;
+
+	DkResult configureBuffers(uint32_t numActive);
 public:
 	constexpr Swapchain(DkDevice dev) noexcept : ObjBase{dev},
-		m_nwin{}, m_images{(DkImage const**)(void*)(this+1)}, m_numImages{}
+		m_nwin{}, m_images{(DkImage const**)(void*)(this+1)}, m_numImages{}, m_numActive{}
 	{ }
 	~Swapchain();
 
@@ -23,6 +26,8 @@ public:
 	void presentImage(int imageSlot, DkFence const& fence);
 	void setCrop(int32_t left, int32_t top, int32_t right, int32_t bottom);
 	void setSwapInterval(uint32_t interval);
+	DkResult setNumActiveImages(uint32_t numActive);
+	uint32_t getNumActiveImages() const noexcept { return m_numActive; }
 };
 
 }

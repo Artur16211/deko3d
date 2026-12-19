@@ -42,8 +42,25 @@ DkResult Swapchain::initialize(void* nativeWindow, DkImage const* const images[]
 {
 	m_nwin = (NWindow*)nativeWindow;
 	m_numImages = numImages;
+	for (uint32_t i = 0; i < numImages; i ++)
+		m_images[i] = images[i];
 
-	DkImage const& firstImage = *images[0];
+	DkResult res = configureBuffers(numImages);
+	if (res != DkResult_Success)
+		return res;
+
+	// If the origin mode is lower_left (i.e. OpenGL style), all rendered images are upside down
+	// (as in the BMP format). The compositor, of course, expects images to be stored the normal
+	// way (with Y pointing down), so we must instruct it to vertically flip whatever we feed it.
+	if (getDevice()->isOriginLowerLeft())
+		nwindowSetTransform(m_nwin, HAL_TRANSFORM_FLIP_V);
+
+	return DkResult_Success;
+}
+
+DkResult Swapchain::configureBuffers(uint32_t numActive)
+{
+	DkImage const& firstImage = *m_images[0];
 	uint32_t width = firstImage.m_dimensions[0];
 	uint32_t height = firstImage.m_dimensions[1];
 	DkImageFormat format = firstImage.m_format;
@@ -79,12 +96,11 @@ DkResult Swapchain::initialize(void* nativeWindow, DkImage const* const images[]
 	uint32_t widthAlignedBytes = (width*bytesPerPixel + 63) &~ 63; // GOBs are 64 bytes wide
 	uint32_t widthAligned = widthAlignedBytes / bytesPerPixel;
 
-	for (uint32_t i = 0; i < numImages; i ++)
+	for (uint32_t i = 0; i < numActive; i ++)
 	{
-		DkImage const& img = *images[i];
+		DkImage const& img = *m_images[i];
 
 		// Configure this image
-		m_images[i] = &img;
 		grbuf.nvmap_id = img.m_memBlock->getId();
 		grbuf.stride = widthAligned;
 		grbuf.total_size = img.m_layerSize;
@@ -95,13 +111,18 @@ DkResult Swapchain::initialize(void* nativeWindow, DkImage const* const images[]
 			return DkResult_Fail;
 	}
 
-	// If the origin mode is lower_left (i.e. OpenGL style), all rendered images are upside down
-	// (as in the BMP format). The compositor, of course, expects images to be stored the normal
-	// way (with Y pointing down), so we must instruct it to vertically flip whatever we feed it.
-	if (getDevice()->isOriginLowerLeft())
-		nwindowSetTransform(m_nwin, HAL_TRANSFORM_FLIP_V);
-
+	m_numActive = numActive;
 	return DkResult_Success;
+}
+
+DkResult Swapchain::setNumActiveImages(uint32_t numActive)
+{
+	if (numActive == m_numActive)
+		return DkResult_Success;
+	// Hand the window's buffers back and configure the first numActive images again
+	if (R_FAILED(nwindowReleaseBuffers(m_nwin)))
+		return DkResult_Fail;
+	return configureBuffers(numActive);
 }
 
 Swapchain::~Swapchain()
@@ -187,6 +208,21 @@ void dkSwapchainSetSwapInterval(DkSwapchain obj, uint32_t interval)
 {
 	DK_ENTRYPOINT(obj);
 	obj->setSwapInterval(interval);
+}
+
+void dkSwapchainSetNumActiveImages(DkSwapchain obj, uint32_t numActive)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_BAD_INPUT(numActive < 2 || numActive > obj->getNumImages(), "numActive must be at least 2 and no more than the swapchain's images");
+	DkResult res = obj->setNumActiveImages(numActive);
+	if (res != DkResult_Success)
+		DK_ERROR(res, "failed to change the number of active images");
+}
+
+uint32_t dkSwapchainGetNumActiveImages(DkSwapchain obj)
+{
+	DK_ENTRYPOINT(obj);
+	return obj->getNumActiveImages();
 }
 
 int dkQueueAcquireImage(DkQueue obj, DkSwapchain swapchain)

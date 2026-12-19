@@ -318,6 +318,8 @@ namespace dk
 		void acquireImage(int& imageSlot, DkFence& fence);
 		void setCrop(int32_t left, int32_t top, int32_t right, int32_t bottom);
 		void setSwapInterval(uint32_t interval);
+		void setNumActiveImages(uint32_t numActive);
+		uint32_t getNumActiveImages();
 	};
 
 	struct DeviceMaker : public ::DkDeviceMaker
@@ -1273,6 +1275,16 @@ namespace dk
 	inline void Swapchain::setCrop(int32_t left, int32_t top, int32_t right, int32_t bottom)
 	{
 		::dkSwapchainSetCrop(*this, left, top, right, bottom);
+	}
+
+	inline void Swapchain::setNumActiveImages(uint32_t numActive)
+	{
+		::dkSwapchainSetNumActiveImages(*this, numActive);
+	}
+
+	inline uint32_t Swapchain::getNumActiveImages()
+	{
+		return ::dkSwapchainGetNumActiveImages(*this);
 	}
 
 	inline void Swapchain::setSwapInterval(uint32_t interval)
