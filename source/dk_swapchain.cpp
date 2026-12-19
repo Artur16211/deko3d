@@ -107,24 +107,52 @@ DkResult Swapchain::configureBuffers(uint32_t numActive)
 		grbuf.planes[0].pitch = widthAlignedBytes;
 		grbuf.planes[0].size = img.m_layerSize;
 		grbuf.planes[0].offset = img.m_memOffset;
-		if (R_FAILED(nwindowConfigureBuffer(m_nwin, i, &grbuf)))
+		Result rc = nwindowConfigureBuffer(m_nwin, i, &grbuf);
+		if (R_FAILED(rc))
+		{
+			DK_WARNING("nwindowConfigureBuffer(%u): 0x%x", i, rc);
 			return DkResult_Fail;
+		}
 	}
 
 	m_numActive = numActive;
 	return DkResult_Success;
 }
 
+namespace
+{
+	// IGraphicBufferProducer SET_BUFFER_COUNT (transaction 2 of the Android version the system's buffer queue is
+	// based on): how many of the queue's slots the producer uses; the queue frees its buffers to apply it
+	Result bqSetBufferCount(Binder* b, s32 count)
+	{
+		Parcel parcel, reply;
+		parcelCreate(&parcel);
+		parcelCreate(&reply);
+		parcelWriteInterfaceToken(&parcel, "android.gui.IGraphicBufferProducer");
+		parcelWriteInt32(&parcel, count);
+		Result rc = parcelTransact(b, BINDER_FIRST_CALL_TRANSACTION + 1, &parcel, &reply);
+		if (R_SUCCEEDED(rc))
+			rc = binderConvertErrorCode(parcelReadInt32(&reply));
+		return rc;
+	}
+}
+
 DkResult Swapchain::setNumActiveImages(uint32_t numActive)
 {
 	if (numActive == m_numActive)
 		return DkResult_Success;
-	// Hand the window's buffers back and configure the first numActive images again. Releasing disconnects the
-	// window, which zeroes its size and format; configuring a buffer takes the format again only when it is unset
-	// (~0), as after the window was made, so it is unset here.
-	if (R_FAILED(nwindowReleaseBuffers(m_nwin)))
+	// Limit the queue to numActive slots, without disconnecting from it (a reconnected queue refuses to dequeue),
+	// then give it the first numActive images again: setting the count drops the buffers it had
+	Result rc = bqSetBufferCount(&m_nwin->bq, numActive);
+	if (R_FAILED(rc))
+	{
+		DK_WARNING("SET_BUFFER_COUNT: 0x%x", rc);
 		return DkResult_Fail;
-	m_nwin->format = ~0U;
+	}
+	mutexLock(&m_nwin->mutex);
+	m_nwin->slots_configured = 0;
+	m_nwin->slots_requested = 0;
+	mutexUnlock(&m_nwin->mutex);
 	return configureBuffers(numActive);
 }
 
