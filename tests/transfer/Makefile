@@ -1,7 +1,7 @@
 # tests/transfer: transfer.nro, which runs deko3d's CPU texel access, image clears and buffer fills on the GPU and
 # checks the bytes against each other (CPU tiling against the copy engine's), linked against this tree's
 # lib/libdeko3dd.a (build the library first). It prints one line a check, then a summary, with
-# svcOutputDebugString and to stdout, and returns 1 when a check failed. Run it on the console.
+# svcOutputDebugString, to stdout and to sdmc:/switch/deko3d_test/transfer.txt, and returns 1 when a check failed. Run it on the console.
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
 endif

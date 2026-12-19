@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <switch.h>
 #include <deko3d.h>
 
@@ -18,6 +19,7 @@ static DkGpuAddr s_bufAddr;
 #define BUF_SIZE (8u << 20)
 static unsigned s_passed, s_failed;
 static char s_why[512];
+static FILE* s_results; // sdmc:/switch/deko3d_test/transfer.txt: the lines of the last run
 
 static void say(const char* fmt, ...)
 {
@@ -28,6 +30,11 @@ static void say(const char* fmt, ...)
 	va_end(ap);
 	fputs(line, stdout);
 	svcOutputDebugString(line, strlen(line));
+	if (s_results)
+	{
+		fputs(line, s_results);
+		fflush(s_results);
+	}
 }
 
 static void onError(void* userData, const char* context, DkResult result, const char* message)
@@ -297,6 +304,9 @@ int main(int argc, char** argv)
 	(void)argc;
 	(void)argv;
 	consoleInit(NULL);
+	mkdir("sdmc:/switch", 0777);
+	mkdir("sdmc:/switch/deko3d_test", 0777);
+	s_results = fopen("sdmc:/switch/deko3d_test/transfer.txt", "w");
 
 	DkDeviceMaker deviceMaker;
 	dkDeviceMakerDefaults(&deviceMaker);
@@ -327,6 +337,8 @@ int main(int argc, char** argv)
 	checkFillBuffer();
 	checkClearImage();
 	say("SUMMARY %u passed, %u failed\n", s_passed, s_failed);
+	if (s_results)
+		fclose(s_results), s_results = NULL;
 
 	dkQueueDestroy(s_queue);
 	dkCmdBufDestroy(s_cmdbuf);
