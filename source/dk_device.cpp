@@ -286,6 +286,33 @@ namespace
 		return u;
 	}
 
+	// NVGPU_GPU_IOCTL_ZBC_SET_TABLE on nvhost-ctrl-gpu. The arguments go to the driver, so the request is a write
+	// (libnx's nvioctlNvhostCtrlGpu_ZbcSetTable encodes it as a read, which sends nothing and is refused)
+	Result zbcSetTable(u32 const colorDs[4], u32 const colorL2[4], u32 depth, u32 format, u32 type)
+	{
+		struct
+		{
+			u32 color_ds[4];
+			u32 color_l2[4];
+			u32 depth;
+			u32 format;
+			u32 type; // 1 color, 2 depth
+		} data = {};
+		if (colorDs) memcpy(data.color_ds, colorDs, sizeof(data.color_ds));
+		if (colorL2) memcpy(data.color_l2, colorL2, sizeof(data.color_l2));
+		data.depth = depth;
+		data.format = format;
+		data.type = type;
+
+		u32 fd;
+		Result rc = nvOpen(&fd, "/dev/nvhost-ctrl-gpu");
+		if (R_FAILED(rc))
+			return rc;
+		rc = nvIoctl(fd, _NV_IOW(0x47, 0x03, data), &data);
+		nvClose(fd);
+		return rc;
+	}
+
 	uint32_t unorm8(float f)
 	{
 		if (!(f > 0.0f)) return 0;
@@ -327,11 +354,11 @@ DkResult dkDeviceRegisterFastClearColor(DkDevice obj, DkImageFormat format, floa
 		default:
 			return DkResult_NotImplemented;
 	}
-	return R_SUCCEEDED(nvGpuZbcAddColor(l2, ds, fmt)) ? DkResult_Success : DkResult_Fail;
+	return R_SUCCEEDED(zbcSetTable(ds, l2, 0, fmt, NVGPU_ZBC_TYPE_COLOR)) ? DkResult_Success : DkResult_Fail;
 }
 
 DkResult dkDeviceRegisterFastClearDepth(DkDevice obj, float depth)
 {
 	DK_ENTRYPOINT(obj);
-	return R_SUCCEEDED(nvGpuZbcAddDepth(depth)) ? DkResult_Success : DkResult_Fail;
+	return R_SUCCEEDED(zbcSetTable(nullptr, nullptr, floatBits(depth), 1, NVGPU_ZBC_TYPE_DEPTH)) ? DkResult_Success : DkResult_Fail; // format 1: FP32
 }
