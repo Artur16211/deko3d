@@ -1325,6 +1325,10 @@ void dkCmdBufBindVtxAttribState(DkCmdBuf obj, DkVtxAttribState const attribs[], 
 void dkCmdBufBindVtxBufferState(DkCmdBuf obj, DkVtxBufferState const buffers[], uint32_t numBuffers);
 void dkCmdBufBindVtxBuffers(DkCmdBuf obj, uint32_t firstId, DkBufExtents const buffers[], uint32_t numBuffers);
 void dkCmdBufBindIdxBuffer(DkCmdBuf obj, DkIdxFormat format, DkGpuAddr address);
+// Changes the depth mode, window origin and Y axis direction (the DkDeviceFlags_Depth*, Origin* and YAxis* bits of
+// flags; other bits are ignored) from those given at device creation, for this command buffer's later commands: set
+// the viewports again afterwards. The GPU keeps the modes for later command lists on the queue until changed again.
+void dkCmdBufSetCoordinateModes(DkCmdBuf obj, uint32_t flags);
 void dkCmdBufSetViewports(DkCmdBuf obj, uint32_t firstId, DkViewport const viewports[], uint32_t numViewports);
 void dkCmdBufSetViewportSwizzles(DkCmdBuf obj, uint32_t firstId, DkViewportSwizzle const swizzles[], uint32_t numSwizzles);
 void dkCmdBufSetSubpixelPrecisionBias(DkCmdBuf obj, uint32_t xbits, uint32_t ybits);

@@ -215,6 +215,7 @@ namespace dk
 		void bindVtxBuffer(uint32_t id, DkGpuAddr bufAddr, uint32_t bufSize);
 		void bindVtxBuffers(uint32_t firstId, detail::ArrayProxy<DkBufExtents const> buffers);
 		void bindIdxBuffer(DkIdxFormat format, DkGpuAddr address);
+		void setCoordinateModes(uint32_t flags);
 		void setViewports(uint32_t firstId, detail::ArrayProxy<DkViewport const> viewports);
 		void setViewportSwizzles(uint32_t firstId, detail::ArrayProxy<DkViewportSwizzle const> swizzles);
 		void setSubpixelPrecisionBias(uint32_t xbits, uint32_t ybits);
@@ -832,6 +833,11 @@ namespace dk
 	inline void CmdBuf::bindIdxBuffer(DkIdxFormat format, DkGpuAddr address)
 	{
 		::dkCmdBufBindIdxBuffer(*this, format, address);
+	}
+
+	inline void CmdBuf::setCoordinateModes(uint32_t flags)
+	{
+		::dkCmdBufSetCoordinateModes(*this, flags);
 	}
 
 	inline void CmdBuf::setViewports(uint32_t firstId, detail::ArrayProxy<DkViewport const> viewports)

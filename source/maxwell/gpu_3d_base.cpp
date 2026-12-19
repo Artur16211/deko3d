@@ -318,8 +318,9 @@ void dkCmdBufSetViewports(DkCmdBuf obj, uint32_t firstId, DkViewport const viewp
 	DK_DEBUG_BAD_INPUT(firstId > DK_NUM_VIEWPORTS || numViewports > DK_NUM_VIEWPORTS || (firstId+numViewports) > DK_NUM_VIEWPORTS, "viewport range out of bounds");
 	DK_DEBUG_NON_NULL_ARRAY(viewports, numViewports);
 
-	bool viewportFlipY = obj->getDevice()->viewportFlipY();
-	bool isDepthOpenGL = obj->getDevice()->isDepthModeOpenGL();
+	uint32_t coord = obj->getCoordFlags();
+	bool isDepthOpenGL = (coord & DkDeviceFlags_DepthMinusOneToOne) != 0;
+	bool viewportFlipY = ((coord & DkDeviceFlags_YAxisPointsDown) != 0) == ((coord & DkDeviceFlags_OriginLowerLeft) != 0);
 
 	CmdBufWriter w{obj};
 	w.reserve(12*numViewports);
@@ -577,4 +578,22 @@ void dkCmdBufDrawIndexedIndirect(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indir
 	w << CmdList<2>{ MakeCmdHeader(IncreaseOnce, 6, Subchannel3D, MmeMacroDrawIndexed), prim };
 	w.split(CtrlCmdGpfifoEntry::NoPrefetch);
 	w.addRaw(indirect, 5, CtrlCmdGpfifoEntry::AutoKick);
+}
+
+uint32_t CmdBuf::getCoordFlags() const noexcept
+{
+	uint32_t flags = m_coordFlags == s_coordFromDevice ? getDevice()->getMaker().flags : m_coordFlags;
+	return flags & (DkDeviceFlags_DepthMinusOneToOne | DkDeviceFlags_OriginLowerLeft | DkDeviceFlags_YAxisPointsDown);
+}
+
+void dkCmdBufSetCoordinateModes(DkCmdBuf obj, uint32_t flags)
+{
+	DK_ENTRYPOINT(obj);
+	obj->setCoordFlags(flags & (DkDeviceFlags_DepthMinusOneToOne | DkDeviceFlags_OriginLowerLeft | DkDeviceFlags_YAxisPointsDown));
+	bool isDepthOpenGL = (flags & DkDeviceFlags_DepthMinusOneToOne) != 0;
+	bool lowerLeft = (flags & DkDeviceFlags_OriginLowerLeft) != 0;
+	CmdBufWriter w{obj};
+	w.reserve(2);
+	w << CmdInline(3D, SetDepthMode{}, isDepthOpenGL ? E::SetDepthMode::MinusOneToOne : E::SetDepthMode::ZeroToOne);
+	w << CmdInline(3D, SetWindowOrigin{}, E::SetWindowOrigin::FlipY{lowerLeft});
 }

@@ -22,6 +22,7 @@ class CmdBuf : public ObjBase
 
 	static constexpr size_t s_ctrlChunkSize = 1024 - sizeof(CtrlMemChunk);
 	static constexpr auto s_reservedCtrlMem = sizeof(CtrlCmdJumpCall);
+	static constexpr uint32_t s_coordFromDevice = ~0U;
 
 	void* m_userData;
 	DkCmdBufAddMemFunc m_cbAddMem;
@@ -29,6 +30,7 @@ class CmdBuf : public ObjBase
 	uint32_t m_numReservedWords;
 	bool m_hasFlushFunc;
 	bool m_isCapturing;
+	uint32_t m_coordFlags; // DkDeviceFlags depth mode, origin and Y axis bits; s_coordFromDevice: the device's
 
 	union
 	{
@@ -48,7 +50,7 @@ class CmdBuf : public ObjBase
 	maxwell::CmdWord *m_cmdChunkStart, *m_cmdStart, *m_cmdPos, *m_cmdEnd;
 public:
 	constexpr CmdBuf(DkCmdBufMaker const& maker, uint32_t rw = 0) noexcept : ObjBase{maker.device},
-		m_userData{maker.userData}, m_cbAddMem{maker.cbAddMem}, m_numReservedWords{rw}, m_hasFlushFunc{false}, m_isCapturing{false},
+		m_userData{maker.userData}, m_cbAddMem{maker.cbAddMem}, m_numReservedWords{rw}, m_hasFlushFunc{false}, m_isCapturing{false}, m_coordFlags{s_coordFromDevice},
 		m_ctrlChunkCur{}, m_ctrlChunkFree{}, m_ctrlGpfifo{}, m_ctrlStart{}, m_ctrlPos{}, m_ctrlEnd{},
 		m_cmdChunkStartIova{}, m_cmdStartIova{}, m_cmdChunkStart{}, m_cmdStart{}, m_cmdPos{}, m_cmdEnd{} { }
 	~CmdBuf();
@@ -78,6 +80,8 @@ public:
 
 	constexpr bool isDirty() const noexcept { return m_cmdStart != m_cmdPos; }
 	constexpr bool isCapturing() const noexcept { return m_isCapturing; }
+	uint32_t getCoordFlags() const noexcept;
+	void setCoordFlags(uint32_t flags) noexcept { m_coordFlags = flags; }
 	constexpr uint32_t getCmdOffset() const noexcept { return uint32_t((char*)(void*)m_cmdPos - (char*)(void*)m_cmdChunkStart); }
 	constexpr size_t getCtrlSpaceFree() const noexcept { return size_t((char*)(void*)m_ctrlEnd-(char*)(void*)m_ctrlPos); }
 	maxwell::CmdWord* requestCmdMem(uint32_t size);
