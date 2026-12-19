@@ -285,7 +285,7 @@ void dk::detail::FillCopyEngine(DkCmdBuf obj, ImageInfo const& dst, BlitParams c
 	for (uint32_t pass = 0; pass < passes; pass ++)
 	{
 		CmdBufWriter w{obj};
-		w.reserve(7 + 4 + 2 + 5 + 3 + 2);
+		w.reserve(7 + 4 + 2 + 2 + 5 + 3 + 2);
 
 		uint32_t flags = LD::TransferType::NonPipelined | LD::FlushEnable{} | LD::MultiLineEnable{} | LD::RemapEnable{} |
 			LD::SrcMemoryLayout::Pitch;
@@ -319,7 +319,10 @@ void dk::detail::FillCopyEngine(DkCmdBuf obj, ImageInfo const& dst, BlitParams c
 
 		w << Cmd(Copy, SetRemapConst{}, constA, constB,
 			comps | S::ComponentSize{compSize-1} | S::NumSrcComponents{numComps-1} | S::NumDstComponents{numComps-1});
-		w << Cmd(Copy, OffsetIn{}, Iova(dstIova), Iova(dstIova)); // the source is the constants: nothing is read
+		// The source is the constants, but the engine still steps through it line by line: a source pitch below
+		// the line length hangs it once there is more than one line
+		w << Cmd(Copy, PitchIn{}, params.width * bytesPerElement);
+		w << Cmd(Copy, OffsetIn{}, Iova(dstIova), Iova(dstIova));
 		w << Cmd(Copy, LineLengthIn{}, params.width, params.height);
 		w << Cmd(Copy, LaunchDma{}, flags);
 	}
