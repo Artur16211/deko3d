@@ -264,3 +264,63 @@ void dkCmdBufCopyBuffer(DkCmdBuf obj, DkGpuAddr srcAddr, DkGpuAddr dstAddr, uint
 
 	w << CmdInline(3D, NoOperation{}, 0);
 }
+
+void dk::detail::FillCopyEngine(DkCmdBuf obj, ImageInfo const& dst, BlitParams const& params, uint32_t dstZ, uint32_t const* value, uint32_t bytesPerElement)
+{
+	using S = Copy::SetRemapComponents;
+	using LD = Copy::LaunchDma;
+
+	// Elements of up to 8 bytes take one pass, with the two remap constants. 12 and 16 byte elements take two:
+	// components X and Y, then Z and W, each leaving the other pair unwritten.
+	uint32_t compSize = bytesPerElement >= 4 ? 4 : bytesPerElement;
+	uint32_t numComps = bytesPerElement / compSize;
+	uint32_t passes = numComps > 2 ? 2 : 1;
+
+	DkGpuAddr dstIova = dst.m_iova;
+	if (dst.m_isLayered)
+		dstIova += dstZ * dst.m_layerStride;
+	if (dst.m_isLinear)
+		dstIova += params.dstY * dst.m_horizontal + params.dstX * bytesPerElement;
+
+	for (uint32_t pass = 0; pass < passes; pass ++)
+	{
+		CmdBufWriter w{obj};
+		w.reserve(7 + 4 + 2 + 5 + 3 + 2);
+
+		uint32_t flags = LD::TransferType::NonPipelined | LD::FlushEnable{} | LD::MultiLineEnable{} | LD::RemapEnable{} |
+			LD::SrcMemoryLayout::Pitch;
+		uint32_t comps;
+		if (passes == 1)
+			comps = S::DstX{4} | S::DstY{5} | S::DstZ{6} | S::DstW{6};
+		else if (pass == 0)
+			comps = S::DstX{4} | S::DstY{5} | S::DstZ{6} | S::DstW{6};
+		else
+			comps = S::DstX{6} | S::DstY{6} | S::DstZ{4} | S::DstW{5};
+
+		uint32_t constA = value[pass*2], constB = (pass*2 + 1 < numComps) ? value[pass*2 + 1] : 0;
+		if (compSize < 4)
+			constA &= (1U << (8*compSize)) - 1;
+
+		if (!dst.m_isLinear)
+		{
+			w << Cmd(Copy, SetDstBlockSize{},
+				dst.m_tileMode | Copy::SetDstBlockSize::GobHeight::Fermi8,
+				dst.m_horizontal,
+				dst.m_vertical,
+				dst.m_depth,
+				dst.m_isLayered ? 0 : dstZ,
+				Copy::SetDstOrigin::X{params.dstX} | Copy::SetDstOrigin::Y{params.dstY});
+		}
+		else
+		{
+			flags |= LD::DstMemoryLayout::Pitch;
+			w << Cmd(Copy, PitchOut{}, dst.m_horizontal);
+		}
+
+		w << Cmd(Copy, SetRemapConst{}, constA, constB,
+			comps | S::ComponentSize{compSize-1} | S::NumSrcComponents{numComps-1} | S::NumDstComponents{numComps-1});
+		w << Cmd(Copy, OffsetIn{}, Iova(dstIova), Iova(dstIova)); // the source is the constants: nothing is read
+		w << Cmd(Copy, LineLengthIn{}, params.width, params.height);
+		w << Cmd(Copy, LaunchDma{}, flags);
+	}
+}

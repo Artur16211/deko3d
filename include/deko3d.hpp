@@ -257,6 +257,8 @@ namespace dk
 		void resolveImage(DkImageView const& srcView, DkImageView const& dstView);
 		void copyBufferToImage(DkCopyBuf const& src, DkImageView const& dstView, DkImageRect const& dstRect, uint32_t flags = 0);
 		void copyImageToBuffer(DkImageView const& srcView, DkImageRect const& srcRect, DkCopyBuf const& dst, uint32_t flags = 0);
+		void clearImage(DkImageView const& view, DkImageRect const& rect, void const* value);
+		void fillBuffer(DkGpuAddr addr, uint32_t size, uint32_t value);
 		void reportCounter(DkCounter type, DkGpuAddr addr);
 		void reportValue(uint32_t value, DkGpuAddr addr);
 		void resetCounter(DkCounter type);
@@ -295,6 +297,8 @@ namespace dk
 		DK_OPAQUE_COMMON_MEMBERS(Image);
 		void initialize(ImageLayout const& layout, DkMemBlock memBlock, uint32_t offset);
 		DkGpuAddr getGpuAddr() const;
+		void writeTexels(uint32_t mipLevel, DkImageRect const& rect, void const* data, uint32_t rowStride = 0, uint32_t imageStride = 0) const;
+		void readTexels(uint32_t mipLevel, DkImageRect const& rect, void* data, uint32_t rowStride = 0, uint32_t imageStride = 0) const;
 		ImageLayout const& getLayout() const;
 	};
 
@@ -1038,6 +1042,16 @@ namespace dk
 		::dkCmdBufCopyImageToBuffer(*this, &srcView, &srcRect, &dst, flags);
 	}
 
+	inline void CmdBuf::clearImage(DkImageView const& view, DkImageRect const& rect, void const* value)
+	{
+		::dkCmdBufClearImage(*this, &view, &rect, value);
+	}
+
+	inline void CmdBuf::fillBuffer(DkGpuAddr addr, uint32_t size, uint32_t value)
+	{
+		::dkCmdBufFillBuffer(*this, addr, size, value);
+	}
+
 	inline void CmdBuf::reportCounter(DkCounter type, DkGpuAddr addr)
 	{
 		return ::dkCmdBufReportCounter(*this, type, addr);
@@ -1147,6 +1161,16 @@ namespace dk
 	inline DkGpuAddr Image::getGpuAddr() const
 	{
 		return ::dkImageGetGpuAddr(this);
+	}
+
+	inline void Image::writeTexels(uint32_t mipLevel, DkImageRect const& rect, void const* data, uint32_t rowStride, uint32_t imageStride) const
+	{
+		::dkImageWriteTexels(this, mipLevel, &rect, data, rowStride, imageStride);
+	}
+
+	inline void Image::readTexels(uint32_t mipLevel, DkImageRect const& rect, void* data, uint32_t rowStride, uint32_t imageStride) const
+	{
+		::dkImageReadTexels(this, mipLevel, &rect, data, rowStride, imageStride);
 	}
 
 	inline ImageLayout const& Image::getLayout() const

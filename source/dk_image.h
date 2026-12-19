@@ -116,4 +116,7 @@ namespace dk::detail
 
 	void BlitCopyEngine(DkCmdBuf obj, ImageInfo const& src, ImageInfo const& dst, BlitParams const& params, uint32_t srcZ, uint32_t dstZ);
 	void Blit2DEngine(DkCmdBuf obj, ImageInfo const& src, ImageInfo const& dst, BlitParams const& params, int32_t dudx, int32_t dvdy, uint32_t flags, uint32_t factor);
+	// Writes a constant into dst (pitch-linear when dst.m_isLinear, else block-linear) with the copy engine's remap
+	// constants: params' dst rect in elements of bytesPerElement (1, 2, 4, 8, 12 or 16) bytes, value one element
+	void FillCopyEngine(DkCmdBuf obj, ImageInfo const& dst, BlitParams const& params, uint32_t dstZ, uint32_t const* value, uint32_t bytesPerElement);
 }

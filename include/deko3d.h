@@ -1365,6 +1365,12 @@ void dkCmdBufBlitImage(DkCmdBuf obj, DkImageView const* srcView, DkImageRect con
 void dkCmdBufResolveImage(DkCmdBuf obj, DkImageView const* srcView, DkImageView const* dstView);
 void dkCmdBufCopyBufferToImage(DkCmdBuf obj, DkCopyBuf const* src, DkImageView const* dstView, DkImageRect const* dstRect, uint32_t flags);
 void dkCmdBufCopyImageToBuffer(DkCmdBuf obj, DkImageView const* srcView, DkImageRect const* srcRect, DkCopyBuf const* dst, uint32_t flags);
+// Writes value (one texel, or one block of a compressed format, of the view's format) into rect of the view's level
+// and layers, with the copy engine: no render target or other 3D state is touched. Not for images with
+// DkImageFlags_HwCompression or multisampled images. Texels of 12 and 16 bytes take two copy engine passes.
+void dkCmdBufClearImage(DkCmdBuf obj, DkImageView const* view, DkImageRect const* rect, void const* value);
+// Writes the 32-bit value over size bytes (a multiple of 4) at addr (4-byte aligned), with the copy engine.
+void dkCmdBufFillBuffer(DkCmdBuf obj, DkGpuAddr addr, uint32_t size, uint32_t value);
 void dkCmdBufReportCounter(DkCmdBuf obj, DkCounter type, DkGpuAddr addr);
 void dkCmdBufReportValue(DkCmdBuf obj, uint32_t value, DkGpuAddr addr);
 void dkCmdBufResetCounter(DkCmdBuf obj, DkCounter type);
@@ -1393,6 +1399,13 @@ uint32_t dkImageLayoutGetAlignment(DkImageLayout const* obj);
 
 void dkImageInitialize(DkImage* obj, DkImageLayout const* layout, DkMemBlock memBlock, uint32_t offset);
 DkGpuAddr dkImageGetGpuAddr(DkImage const* obj);
+// The CPU's access to an image whose memory block is CPU accessible: copies rect (pixels; z is the layer of an
+// array or cube image, the slice of a 3D image) of level mipLevel from or to data, rowStride bytes a row of blocks
+// and imageStride bytes a layer or slice apart (0: packed). The image's tiling is done here. With
+// DkMemBlockFlags_CpuCached memory, dkMemBlockFlushCpuCache the range around the GPU's use. Not for multisampled,
+// sparse or DkImageFlags_HwCompression images.
+void dkImageWriteTexels(DkImage const* obj, uint32_t mipLevel, DkImageRect const* rect, void const* data, uint32_t rowStride, uint32_t imageStride);
+void dkImageReadTexels(DkImage const* obj, uint32_t mipLevel, DkImageRect const* rect, void* data, uint32_t rowStride, uint32_t imageStride);
 
 void dkImageDescriptorInitialize(DkImageDescriptor* obj, DkImageView const* view, bool usesLoadOrStore, bool decayMS);
 

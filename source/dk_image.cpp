@@ -933,3 +933,192 @@ void dkCmdBufCopyImageToBuffer(DkCmdBuf obj, DkImageView const* srcView, DkImage
 		}
 	}
 }
+
+namespace
+{
+	// Byte offset of a byte inside a GOB (64 bytes x 8 rows, 512 bytes), x in bytes
+	constexpr uint32_t gobOffset(uint32_t x, uint32_t y)
+	{
+		return ((x & 63) >> 5) << 8 | ((y & 7) >> 1) << 6 | ((x & 31) >> 4) << 5 | (y & 1) << 4 | (x & 15);
+	}
+
+	// One mip level of an image as the CPU walks it: block-linear with the level's own tile height and depth
+	// (calcLevelOffset's), or pitch-linear rows
+	struct TexelLevel
+	{
+		uint8_t* base;
+		uint32_t bytesPerBlock;
+		uint32_t blockW, blockH;
+		uint32_t widthBlocks, heightBlocks, depth;
+		bool linear;
+		uint32_t stride;                // pitch-linear
+		uint32_t gobsX, tileHShift, tileDShift, blocksY; // block-linear
+
+		// xb: byte offset in the row of blocks by
+		uint8_t* at(uint32_t xb, uint32_t by, uint32_t z) const
+		{
+			if (linear)
+				return base + size_t(by)*stride + xb;
+			uint32_t rowsPerBlock = 8U << tileHShift;
+			uint64_t block = (uint64_t(z >> tileDShift)*blocksY + by / rowsPerBlock)*gobsX + xb / 64;
+			uint32_t gob = ((z & ((1U << tileDShift) - 1)) << tileHShift) + (by % rowsPerBlock) / 8;
+			return base + (block << (9 + tileHShift + tileDShift)) + gob*512 + gobOffset(xb, by);
+		}
+	};
+
+	bool texelLevel(DkImage const* obj, uint32_t level, uint32_t layer, TexelLevel& t)
+	{
+		uint8_t* cpu = (uint8_t*)dkMemBlockGetCpuAddr(obj->m_memBlock);
+		if (!cpu)
+			return false;
+		t.base = cpu + obj->m_memOffset;
+		t.bytesPerBlock = obj->m_bytesPerBlock;
+		t.blockW = obj->m_blockW;
+		t.blockH = obj->m_blockH;
+		t.widthBlocks  = adjustSize(obj->m_dimensions[0]*obj->m_samplesX, level, obj->m_blockW);
+		t.heightBlocks = obj->m_dimsPerLayer>=2 ? adjustSize(obj->m_dimensions[1]*obj->m_samplesY, level, obj->m_blockH) : 1;
+		t.depth        = obj->m_dimsPerLayer>=3 ? adjustMipSize(obj->m_dimensions[2], level) : 1;
+		t.linear = (obj->m_flags & DkImageFlags_PitchLinear) != 0;
+		if (t.linear)
+		{
+			t.stride = obj->m_stride;
+			return true;
+		}
+		if (obj->m_hasLayers)
+			t.base += uint64_t(layer) * obj->m_layerSize;
+		t.base += obj->calcLevelOffset(level);
+		t.gobsX = (t.widthBlocks*t.bytesPerBlock + 63) / 64;
+		t.tileHShift = adjustTileSize(obj->m_tileH, 8, t.heightBlocks);
+		t.tileDShift = adjustTileSize(obj->m_tileD, 1, t.depth);
+		t.blocksY = (t.heightBlocks + (8U << t.tileHShift) - 1) >> (3 + t.tileHShift);
+		return true;
+	}
+
+	template <bool Write>
+	void texelCopy(DkImage const* obj, uint32_t level, DkImageRect const* rect, uint8_t* data, uint32_t rowStride, uint32_t imageStride)
+	{
+		DK_DEBUG_BAD_INPUT(level >= obj->m_mipLevels, "mip level out of bounds");
+		DK_DEBUG_BAD_INPUT(obj->m_numSamplesLog2 != 0, "multisampled images are not supported");
+		DK_DEBUG_BAD_INPUT(obj->m_tileW != 0, "sparse images are not supported");
+		TexelLevel t;
+		if (!texelLevel(obj, level, 0, t))
+		{
+			DK_ERROR(DkResult_BadInput, "the image's memory block is not CPU accessible");
+			return;
+		}
+		DK_DEBUG_BAD_INPUT(rect->x % t.blockW || rect->y % t.blockH, "rect origin not aligned to the format's blocks");
+		uint32_t bx0 = rect->x / t.blockW, by0 = rect->y / t.blockH;
+		uint32_t bw = (rect->width + t.blockW - 1) / t.blockW, bh = (rect->height + t.blockH - 1) / t.blockH;
+		uint32_t rowBytes = bw * t.bytesPerBlock;
+		if (!rowStride) rowStride = rowBytes;
+		if (!imageStride) imageStride = rowStride * bh;
+		bool layered = obj->m_hasLayers;
+		DK_DEBUG_BAD_INPUT(bx0 + bw > t.widthBlocks || by0 + bh > t.heightBlocks, "rect out of bounds");
+		DK_DEBUG_BAD_INPUT(rect->z + rect->depth > (layered ? obj->m_dimensions[2] : t.depth), "rect depth out of bounds");
+
+		for (uint32_t s = 0; s < rect->depth; s ++)
+		{
+			uint32_t z = rect->z + s;
+			if (layered)
+				texelLevel(obj, level, z, t);
+			uint32_t zz = layered ? 0 : z;
+			for (uint32_t y = 0; y < bh; y ++)
+			{
+				uint8_t* row = data + size_t(s)*imageStride + size_t(y)*rowStride;
+				if (t.linear)
+				{
+					uint8_t* p = t.at(bx0*t.bytesPerBlock, by0 + y, zz);
+					Write ? memcpy(p, row, rowBytes) : memcpy(row, p, rowBytes);
+					continue;
+				}
+				// a GOB line holds 16 contiguous bytes: copy in runs that stop at those edges
+				uint32_t x = 0;
+				while (x < rowBytes)
+				{
+					uint32_t xb = bx0*t.bytesPerBlock + x;
+					uint32_t run = 16 - (xb & 15);
+					if (run > rowBytes - x) run = rowBytes - x;
+					uint8_t* q = t.at(xb, by0 + y, zz);
+					Write ? memcpy(q, row + x, run) : memcpy(row + x, q, run);
+					x += run;
+				}
+			}
+		}
+	}
+}
+
+void dkImageWriteTexels(DkImage const* obj, uint32_t mipLevel, DkImageRect const* rect, void const* data, uint32_t rowStride, uint32_t imageStride)
+{
+	DK_ENTRYPOINT(obj->m_memBlock);
+	DK_DEBUG_NON_NULL(rect);
+	DK_DEBUG_NON_NULL(data);
+	texelCopy<true>(obj, mipLevel, rect, (uint8_t*)data, rowStride, imageStride);
+}
+
+void dkImageReadTexels(DkImage const* obj, uint32_t mipLevel, DkImageRect const* rect, void* data, uint32_t rowStride, uint32_t imageStride)
+{
+	DK_ENTRYPOINT(obj->m_memBlock);
+	DK_DEBUG_NON_NULL(rect);
+	DK_DEBUG_NON_NULL(data);
+	texelCopy<false>(obj, mipLevel, rect, (uint8_t*)data, rowStride, imageStride);
+}
+
+void dkCmdBufClearImage(DkCmdBuf obj, DkImageView const* view, DkImageRect const* rect, void const* value)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_NON_NULL(view);
+	DK_DEBUG_NON_NULL(rect);
+	DK_DEBUG_NON_NULL(value);
+	DK_DEBUG_BAD_FLAGS(view->pImage->m_flags & DkImageFlags_HwCompression, "images with DkImageFlags_HwCompression cannot be cleared by the copy engine");
+	DK_DEBUG_BAD_INPUT(view->pImage->m_numSamplesLog2 != 0, "multisampled images are not supported");
+
+	ImageInfo info;
+	info.fromImageView(view, ImageInfo::TransferCopy);
+	auto& traits = formatTraits[view->format ? view->format : view->pImage->m_format];
+	DK_DEBUG_BAD_INPUT(rect->x % traits.blockWidth || rect->y % traits.blockHeight, "rect origin not aligned to the format's blocks");
+	DK_DEBUG_BAD_INPUT(!rect->width || !rect->height || !rect->depth, "empty rect");
+	DK_DEBUG_BAD_INPUT(rect->z + rect->depth > info.m_arrayMode, "rect z/depth out of bounds");
+
+	BlitParams params = {};
+	params.dstX = rect->x / traits.blockWidth;
+	params.dstY = rect->y / traits.blockHeight;
+	params.width = adjustBlockSize(rect->width, traits.blockWidth);
+	params.height = adjustBlockSize(rect->height, traits.blockHeight);
+
+	uint32_t words[4] = {};
+	memcpy(words, value, info.m_bytesPerBlock);
+	for (uint32_t z = 0; z < rect->depth; z ++)
+		FillCopyEngine(obj, info, params, rect->z + z, words, info.m_bytesPerBlock);
+}
+
+void dkCmdBufFillBuffer(DkCmdBuf obj, DkGpuAddr addr, uint32_t size, uint32_t value)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_BAD_INPUT(addr == DK_GPU_ADDR_INVALID, "invalid address");
+	DK_DEBUG_DATA_ALIGN(addr, 4);
+	DK_DEBUG_SIZE_ALIGN(size, 4);
+
+	// Lines of up to 0x8000 words, then what is left in one line
+	constexpr uint32_t lineWords = 0x8000;
+	uint32_t words = size / 4;
+	ImageInfo info = {};
+	info.m_isLinear = true;
+	info.m_bytesPerBlock = 4;
+	BlitParams params = {};
+	if (words >= lineWords)
+	{
+		info.m_iova = addr;
+		info.m_horizontal = lineWords * 4;
+		params.width = lineWords;
+		params.height = words / lineWords;
+		FillCopyEngine(obj, info, params, 0, &value, 4);
+	}
+	if (uint32_t rest = words % lineWords)
+	{
+		info.m_iova = addr + uint64_t(words - rest) * 4;
+		info.m_horizontal = rest * 4;
+		params.width = rest;
+		params.height = 1;
+		FillCopyEngine(obj, info, params, 0, &value, 4);
+	}
+}

@@ -5,3 +5,7 @@ release/
 
 *~
 *.bz2
+tests/*/build/
+tests/*/*.elf
+tests/*/*.nacp
+tests/*/*.nro
