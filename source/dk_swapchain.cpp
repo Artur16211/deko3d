@@ -137,16 +137,24 @@ Swapchain::~Swapchain()
 void Swapchain::acquireImage(int& imageSlot, DkFence& fence)
 {
 	fence.m_type = DkFence::External;
-	if (R_FAILED(nwindowDequeueBuffer(m_nwin, &imageSlot, &fence.m_external.m_fence)))
+	Result rc = nwindowDequeueBuffer(m_nwin, &imageSlot, &fence.m_external.m_fence);
+	if (R_FAILED(rc))
+	{
+		DK_WARNING("nwindowDequeueBuffer: 0x%x", rc);
 		DK_ERROR(DkResult_Fail, "failed to dequeue buffer");
+	}
 }
 
 void Swapchain::presentImage(int imageSlot, DkFence const& fence)
 {
 	NvMultiFence nvfence = {};
 	nvMultiFenceCreate(&nvfence, &fence.m_internal.m_fence);
-	if (R_FAILED(nwindowQueueBuffer(m_nwin, imageSlot, &nvfence)))
+	Result rc = nwindowQueueBuffer(m_nwin, imageSlot, &nvfence);
+	if (R_FAILED(rc))
+	{
+		DK_WARNING("nwindowQueueBuffer: 0x%x", rc);
 		DK_ERROR(DkResult_Fail, "failed to enqueue buffer");
+	}
 }
 
 void Swapchain::setCrop(int32_t left, int32_t top, int32_t right, int32_t bottom)
