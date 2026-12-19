@@ -45,7 +45,7 @@ DkResult Swapchain::initialize(void* nativeWindow, DkImage const* const images[]
 	for (uint32_t i = 0; i < numImages; i ++)
 		m_images[i] = images[i];
 
-	DkResult res = configureBuffers(numImages);
+	DkResult res = configureBuffers(0, numImages);
 	if (res != DkResult_Success)
 		return res;
 
@@ -58,7 +58,7 @@ DkResult Swapchain::initialize(void* nativeWindow, DkImage const* const images[]
 	return DkResult_Success;
 }
 
-DkResult Swapchain::configureBuffers(uint32_t numActive)
+DkResult Swapchain::configureBuffers(uint32_t first, uint32_t numActive)
 {
 	DkImage const& firstImage = *m_images[0];
 	uint32_t width = firstImage.m_dimensions[0];
@@ -70,8 +70,8 @@ DkResult Swapchain::configureBuffers(uint32_t numActive)
 		return DkResult_BadState;
 #endif
 
-	// Configure NWindow dimensions
-	if (R_FAILED(nwindowSetDimensions(m_nwin, width, height)))
+	// Configure NWindow dimensions (once, before the first buffer)
+	if (first == 0 && R_FAILED(nwindowSetDimensions(m_nwin, width, height)))
 		return DkResult_Fail;
 
 	// Set up NvGraphicBuffer template
@@ -96,7 +96,7 @@ DkResult Swapchain::configureBuffers(uint32_t numActive)
 	uint32_t widthAlignedBytes = (width*bytesPerPixel + 63) &~ 63; // GOBs are 64 bytes wide
 	uint32_t widthAligned = widthAlignedBytes / bytesPerPixel;
 
-	for (uint32_t i = 0; i < numActive; i ++)
+	for (uint32_t i = first; i < numActive; i ++)
 	{
 		DkImage const& img = *m_images[i];
 
@@ -119,41 +119,32 @@ DkResult Swapchain::configureBuffers(uint32_t numActive)
 	return DkResult_Success;
 }
 
-namespace
-{
-	// IGraphicBufferProducer SET_BUFFER_COUNT (transaction 2 of the Android version the system's buffer queue is
-	// based on): how many of the queue's slots the producer uses; the queue frees its buffers to apply it
-	Result bqSetBufferCount(Binder* b, s32 count)
-	{
-		Parcel parcel, reply;
-		parcelCreate(&parcel);
-		parcelCreate(&reply);
-		parcelWriteInterfaceToken(&parcel, "android.gui.IGraphicBufferProducer");
-		parcelWriteInt32(&parcel, count);
-		Result rc = parcelTransact(b, BINDER_FIRST_CALL_TRANSACTION + 1, &parcel, &reply);
-		if (R_SUCCEEDED(rc))
-			rc = binderConvertErrorCode(parcelReadInt32(&reply));
-		return rc;
-	}
-}
-
 DkResult Swapchain::setNumActiveImages(uint32_t numActive)
 {
-	if (numActive == m_numActive)
-		return DkResult_Success;
-	// Limit the queue to numActive slots, without disconnecting from it (a reconnected queue refuses to dequeue),
-	// then give it the first numActive images again: setting the count drops the buffers it had
-	Result rc = bqSetBufferCount(&m_nwin->bq, numActive);
-	if (R_FAILED(rc))
+	if (numActive > m_numActive)
+		return configureBuffers(m_numActive, numActive); // give the queue the images it lacks
+
+	// Take the buffers of the slots past numActive out of the queue (SET_PREALLOCATED_BUFFER without a buffer), so
+	// it only hands out the first numActive. Disconnecting and connecting again instead leaves a queue that refuses
+	// to dequeue, and SET_BUFFER_COUNT does not stop it from using slots that have buffers.
+	for (uint32_t i = numActive; i < m_numActive; i ++)
 	{
-		DK_WARNING("SET_BUFFER_COUNT: 0x%x", rc);
-		return DkResult_Fail;
+		mutexLock(&m_nwin->mutex);
+		Result rc = bqSetPreallocatedBuffer(&m_nwin->bq, i, nullptr);
+		if (R_SUCCEEDED(rc))
+		{
+			m_nwin->slots_configured &= ~(1UL << i);
+			m_nwin->slots_requested &= ~(1UL << i);
+		}
+		mutexUnlock(&m_nwin->mutex);
+		if (R_FAILED(rc))
+		{
+			DK_WARNING("SET_PREALLOCATED_BUFFER(%u, none): 0x%x", i, rc);
+			return DkResult_Fail;
+		}
 	}
-	mutexLock(&m_nwin->mutex);
-	m_nwin->slots_configured = 0;
-	m_nwin->slots_requested = 0;
-	mutexUnlock(&m_nwin->mutex);
-	return configureBuffers(numActive);
+	m_numActive = numActive;
+	return DkResult_Success;
 }
 
 Swapchain::~Swapchain()

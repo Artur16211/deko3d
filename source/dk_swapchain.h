@@ -11,7 +11,7 @@ class Swapchain : public ObjBase
 	uint32_t m_numImages;
 	uint32_t m_numActive;
 
-	DkResult configureBuffers(uint32_t numActive);
+	DkResult configureBuffers(uint32_t first, uint32_t numActive);
 public:
 	constexpr Swapchain(DkDevice dev) noexcept : ObjBase{dev},
 		m_nwin{}, m_images{(DkImage const**)(void*)(this+1)}, m_numImages{}, m_numActive{}
