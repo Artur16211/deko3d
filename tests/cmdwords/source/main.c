@@ -141,8 +141,24 @@ void __appExit(void)
 	smExit();
 }
 
-// sdmc:/switch/deko3d_test/cmdwords.txt: the lines of the last run
+// sdmc:/switch/deko3d_test/<name of the NRO>.txt (cmdwords.txt when it has no name): the lines of the last run
 static FILE* s_results;
+
+static FILE* openResults(int argc, char** argv, const char* fallback)
+{
+	char name[64];
+	const char* base = argc > 0 && argv[0] ? strrchr(argv[0], '/') : NULL;
+	base = base ? base + 1 : (argc > 0 && argv[0] && argv[0][0] ? argv[0] : fallback);
+	snprintf(name, sizeof(name), "%s", base);
+	char* dot = strrchr(name, '.');
+	if (dot)
+		*dot = 0;
+	char path[128];
+	snprintf(path, sizeof(path), "sdmc:/switch/deko3d_test/%s.txt", name);
+	mkdir("sdmc:/switch", 0777);
+	mkdir("sdmc:/switch/deko3d_test", 0777);
+	return fopen(path, "w");
+}
 
 static void say(const char* line)
 {
@@ -157,12 +173,7 @@ static void say(const char* line)
 
 int main(int argc, char** argv)
 {
-	(void)argc;
-	(void)argv;
-
-	mkdir("sdmc:/switch", 0777);
-	mkdir("sdmc:/switch/deko3d_test", 0777);
-	s_results = fopen("sdmc:/switch/deko3d_test/cmdwords.txt", "w");
+	s_results = openResults(argc, argv, "cmdwords");
 
 	DkDeviceMaker deviceMaker;
 	dkDeviceMakerDefaults(&deviceMaker);
