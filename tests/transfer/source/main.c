@@ -19,7 +19,7 @@ static DkGpuAddr s_bufAddr;
 #define BUF_SIZE (8u << 20)
 static unsigned s_passed, s_failed;
 static char s_why[512];
-static FILE* s_results; // sdmc:/switch/deko3d_test/transfer.txt: the lines of the last run
+static FILE* s_results; // sdmc:/switch/deko3d_test/<name of the NRO>.txt: the lines of the last run
 
 static void say(const char* fmt, ...)
 {
@@ -301,12 +301,20 @@ static void checkClearImage(void)
 
 int main(int argc, char** argv)
 {
-	(void)argc;
-	(void)argv;
 	consoleInit(NULL);
-	mkdir("sdmc:/switch", 0777);
-	mkdir("sdmc:/switch/deko3d_test", 0777);
-	s_results = fopen("sdmc:/switch/deko3d_test/transfer.txt", "w");
+	{
+		char name[64], path[128];
+		const char* base = argc > 0 && argv[0] ? strrchr(argv[0], '/') : NULL;
+		base = base ? base + 1 : (argc > 0 && argv[0] && argv[0][0] ? argv[0] : "transfer");
+		snprintf(name, sizeof(name), "%s", base);
+		char* dot = strrchr(name, '.');
+		if (dot)
+			*dot = 0;
+		snprintf(path, sizeof(path), "sdmc:/switch/deko3d_test/%s.txt", name);
+		mkdir("sdmc:/switch", 0777);
+		mkdir("sdmc:/switch/deko3d_test", 0777);
+		s_results = fopen(path, "w");
+	}
 
 	DkDeviceMaker deviceMaker;
 	dkDeviceMakerDefaults(&deviceMaker);
