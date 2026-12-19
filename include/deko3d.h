@@ -154,6 +154,7 @@ DK_CONSTEXPR void dkDeviceMakerDefaults(DkDeviceMaker* maker)
 #define DK_SHADER_CODE_UNUSABLE_SIZE 0x400
 #define DK_IMAGE_DESCRIPTOR_ALIGNMENT 0x20
 #define DK_SAMPLER_DESCRIPTOR_ALIGNMENT 0x20
+#define DK_ZCULL_STORAGE_ALIGNMENT 0x100
 #define DK_MAX_RENDER_TARGETS 8
 #define DK_NUM_VIEWPORTS 16
 #define DK_NUM_SCISSORS 16
@@ -1374,6 +1375,12 @@ void dkCmdBufCopyImageToBuffer(DkCmdBuf obj, DkImageView const* srcView, DkImage
 void dkCmdBufClearImage(DkCmdBuf obj, DkImageView const* view, DkImageRect const* rect, void const* value);
 // Writes the 32-bit value over size bytes (a multiple of 4) at addr (4-byte aligned), with the copy engine.
 void dkCmdBufFillBuffer(DkCmdBuf obj, DkGpuAddr addr, uint32_t size, uint32_t value);
+// Zcull keeps one depth target's coarse depth data on the GPU and drops it when another depth target is bound.
+// dkCmdBufSaveZcull copies the current depth target's data to size bytes at addr (DK_ZCULL_STORAGE_ALIGNMENT
+// aligned, dkImageGetZcullStorageSize bytes); after binding that depth target again, dkCmdBufRestoreZcull loads it
+// back, so its Zcull culls at once instead of building up again. Needs a queue with Zcull enabled.
+void dkCmdBufSaveZcull(DkCmdBuf obj, DkGpuAddr addr, uint32_t size);
+void dkCmdBufRestoreZcull(DkCmdBuf obj, DkGpuAddr addr, uint32_t size);
 void dkCmdBufReportCounter(DkCmdBuf obj, DkCounter type, DkGpuAddr addr);
 void dkCmdBufReportValue(DkCmdBuf obj, uint32_t value, DkGpuAddr addr);
 void dkCmdBufResetCounter(DkCmdBuf obj, DkCounter type);
@@ -1402,6 +1409,8 @@ uint32_t dkImageLayoutGetAlignment(DkImageLayout const* obj);
 
 void dkImageInitialize(DkImage* obj, DkImageLayout const* layout, DkMemBlock memBlock, uint32_t offset);
 DkGpuAddr dkImageGetGpuAddr(DkImage const* obj);
+// Bytes of Zcull storage that dkCmdBufSaveZcull/dkCmdBufRestoreZcull need for this image as the depth target.
+uint32_t dkImageGetZcullStorageSize(DkImage const* obj);
 // The CPU's access to an image whose memory block is CPU accessible: copies rect (pixels; z is the layer of an
 // array or cube image, the slice of a 3D image) of level mipLevel from or to data, rowStride bytes a row of blocks
 // and imageStride bytes a layer or slice apart (0: packed). The image's tiling is done here. With

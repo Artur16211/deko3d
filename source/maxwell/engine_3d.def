@@ -98,6 +98,8 @@ engine _3D 0xB197;
 
 0x1F8 ZcullImageSizeAliquots;
 0x1F9 ZcullLayerSizeAliquots;
+0x1FA ZcullStorageAddr iova;  // NVB197_SET_ZCULL_STORAGE_A/B
+0x1FC ZcullStorageLimit iova; // NVB197_SET_ZCULL_STORAGE_C/D
 
 0x200 RenderTarget array[8] (
 	0x00 Addr iova;
@@ -488,6 +490,8 @@ engine _3D 0xB197;
 0x50E DrawBaseInstance;
 
 0x514 Unknown514;
+0x519 StoreZcull; // NVB197_STORE_ZCULL
+0x540 LoadZcull;  // NVB197_LOAD_ZCULL
 
 0x544 ClipDistanceEnable; // bitmask, one bit for each clip distance (8 in total)
 0x545 SampleCounterEnable bool;
@@ -673,6 +677,7 @@ engine _3D 0xB197;
 );
 
 0x656 InvalidateZcull; // NVB197_INVALIDATE_ZCULL
+0x65E ZcullSync;       // NVB197_ZCULL_SYNC
 
 0x65A ZcullUnknown65a;
 0x65B ZcullTestMask bits (

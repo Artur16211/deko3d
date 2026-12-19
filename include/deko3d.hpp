@@ -259,6 +259,8 @@ namespace dk
 		void copyImageToBuffer(DkImageView const& srcView, DkImageRect const& srcRect, DkCopyBuf const& dst, uint32_t flags = 0);
 		void clearImage(DkImageView const& view, DkImageRect const& rect, void const* value);
 		void fillBuffer(DkGpuAddr addr, uint32_t size, uint32_t value);
+		void saveZcull(DkGpuAddr addr, uint32_t size);
+		void restoreZcull(DkGpuAddr addr, uint32_t size);
 		void reportCounter(DkCounter type, DkGpuAddr addr);
 		void reportValue(uint32_t value, DkGpuAddr addr);
 		void resetCounter(DkCounter type);
@@ -297,6 +299,7 @@ namespace dk
 		DK_OPAQUE_COMMON_MEMBERS(Image);
 		void initialize(ImageLayout const& layout, DkMemBlock memBlock, uint32_t offset);
 		DkGpuAddr getGpuAddr() const;
+		uint32_t getZcullStorageSize() const;
 		void writeTexels(uint32_t mipLevel, DkImageRect const& rect, void const* data, uint32_t rowStride = 0, uint32_t imageStride = 0) const;
 		void readTexels(uint32_t mipLevel, DkImageRect const& rect, void* data, uint32_t rowStride = 0, uint32_t imageStride = 0) const;
 		ImageLayout const& getLayout() const;
@@ -1052,6 +1055,16 @@ namespace dk
 		::dkCmdBufFillBuffer(*this, addr, size, value);
 	}
 
+	inline void CmdBuf::saveZcull(DkGpuAddr addr, uint32_t size)
+	{
+		::dkCmdBufSaveZcull(*this, addr, size);
+	}
+
+	inline void CmdBuf::restoreZcull(DkGpuAddr addr, uint32_t size)
+	{
+		::dkCmdBufRestoreZcull(*this, addr, size);
+	}
+
 	inline void CmdBuf::reportCounter(DkCounter type, DkGpuAddr addr)
 	{
 		return ::dkCmdBufReportCounter(*this, type, addr);
@@ -1161,6 +1174,11 @@ namespace dk
 	inline DkGpuAddr Image::getGpuAddr() const
 	{
 		return ::dkImageGetGpuAddr(this);
+	}
+
+	inline uint32_t Image::getZcullStorageSize() const
+	{
+		return ::dkImageGetZcullStorageSize(this);
 	}
 
 	inline void Image::writeTexels(uint32_t mipLevel, DkImageRect const& rect, void const* data, uint32_t rowStride, uint32_t imageStride) const
