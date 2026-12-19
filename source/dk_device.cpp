@@ -267,3 +267,71 @@ uint64_t dkDeviceGetCurrentTimestamp([[maybe_unused]] DkDevice obj) {
 uint64_t dkDeviceGetCurrentTimestampInNs(DkDevice obj) {
 	return dkTimestampToNs(dkDeviceGetCurrentTimestamp(obj));
 }
+
+namespace
+{
+	// Zero-bandwidth clear table formats (GM20B gr_ds_zbc_color_fmt_val, gr_ds_zbc_z_fmt_val)
+	enum
+	{
+		ZbcColorFmt_Zero       = 0x01,
+		ZbcColorFmt_UnormOne   = 0x02,
+		ZbcColorFmt_RGBA32F    = 0x04,
+		ZbcColorFmt_A8B8G8R8   = 0x28,
+	};
+
+	uint32_t floatBits(float f)
+	{
+		uint32_t u;
+		memcpy(&u, &f, 4);
+		return u;
+	}
+
+	uint32_t unorm8(float f)
+	{
+		if (!(f > 0.0f)) return 0;
+		if (f >= 1.0f) return 255;
+		return uint32_t(f * 255.0f + 0.5f);
+	}
+}
+
+DkResult dkDeviceRegisterFastClearColor(DkDevice obj, DkImageFormat format, float const color[4])
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_NON_NULL(color);
+	u32 ds[4], l2[4] = {};
+	for (unsigned i = 0; i < 4; i ++)
+		ds[i] = floatBits(color[i]);
+	u32 fmt;
+	bool zero = color[0] == 0.0f && color[1] == 0.0f && color[2] == 0.0f && color[3] == 0.0f;
+	bool one = color[0] == 1.0f && color[1] == 1.0f && color[2] == 1.0f && color[3] == 1.0f;
+	if (zero)
+		fmt = ZbcColorFmt_Zero;
+	else if (one)
+	{
+		fmt = ZbcColorFmt_UnormOne;
+		for (unsigned i = 0; i < 4; i ++)
+			l2[i] = 0xFFFFFFFF;
+	}
+	else switch (format)
+	{
+		case DkImageFormat_RGBA8_Unorm:
+		case DkImageFormat_RGBX8_Unorm:
+			fmt = ZbcColorFmt_A8B8G8R8;
+			l2[0] = unorm8(color[0]) | unorm8(color[1]) << 8 | unorm8(color[2]) << 16 | unorm8(color[3]) << 24;
+			break;
+		case DkImageFormat_RGBA32_Float:
+			fmt = ZbcColorFmt_RGBA32F;
+			for (unsigned i = 0; i < 4; i ++)
+				l2[i] = ds[i];
+			break;
+		default:
+			return DkResult_NotImplemented;
+	}
+	return R_SUCCEEDED(nvGpuZbcAddColor(l2, ds, fmt)) ? DkResult_Success : DkResult_Fail;
+}
+
+DkResult dkDeviceRegisterFastClearDepth(DkDevice obj, float depth)
+{
+	DK_ENTRYPOINT(obj);
+	return R_SUCCEEDED(nvGpuZbcAddDepth(depth)) ? DkResult_Success : DkResult_Fail;
+}

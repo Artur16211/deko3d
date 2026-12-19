@@ -150,6 +150,8 @@ namespace dk
 	{
 		DK_HANDLE_COMMON_MEMBERS(Device);
 		uint64_t getCurrentTimestamp();
+		DkResult registerFastClearColor(DkImageFormat format, float const color[4]);
+		DkResult registerFastClearDepth(float depth);
 		uint64_t getCurrentTimestampInNs();
 	};
 
@@ -578,6 +580,16 @@ namespace dk
 	{
 		::dkDeviceDestroy(*this);
 		_clear();
+	}
+
+	inline DkResult Device::registerFastClearColor(DkImageFormat format, float const color[4])
+	{
+		return ::dkDeviceRegisterFastClearColor(*this, format, color);
+	}
+
+	inline DkResult Device::registerFastClearDepth(float depth)
+	{
+		return ::dkDeviceRegisterFastClearDepth(*this, depth);
 	}
 
 	inline uint64_t Device::getCurrentTimestamp()
