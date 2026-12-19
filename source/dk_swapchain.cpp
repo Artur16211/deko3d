@@ -119,9 +119,12 @@ DkResult Swapchain::setNumActiveImages(uint32_t numActive)
 {
 	if (numActive == m_numActive)
 		return DkResult_Success;
-	// Hand the window's buffers back and configure the first numActive images again
+	// Hand the window's buffers back and configure the first numActive images again. Releasing disconnects the
+	// window, which zeroes its size and format; configuring a buffer takes the format again only when it is unset
+	// (~0), as after the window was made, so it is unset here.
 	if (R_FAILED(nwindowReleaseBuffers(m_nwin)))
 		return DkResult_Fail;
+	m_nwin->format = ~0U;
 	return configureBuffers(numActive);
 }
 
