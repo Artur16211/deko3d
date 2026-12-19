@@ -444,7 +444,11 @@ void dkImageLayoutInitialize(DkImageLayout* obj, DkImageLayoutMaker const* maker
 				actualHeight = adjustBlockSize(actualHeight, obj->m_blockH);
 			uint32_t heightAndHalf = actualHeight + actualHeight/2;
 			uint32_t heightAndHalfInGobs = (heightAndHalf + 7) / 8; // remember, one gob is 8 rows tall
-			obj->m_tileH = pickTileSize(heightAndHalfInGobs);
+			// pickTileSize can pick a tile taller than twice level 0 (6 to 8 rows tall). calcLevelOffset
+			// shrinks the tile of every level to fit it, level 0 included, but the descriptors (TIC and render
+			// target tile mode) give the hardware m_tileH as level 0's tile height: shrink it here too, or
+			// level 0 is laid out with a smaller tile than the GPU uses and level 1 overlaps it.
+			obj->m_tileH = adjustTileSize(pickTileSize(heightAndHalfInGobs), 8, actualHeight);
 		}
 		else if (obj->m_dimsPerLayer == 3)
 		{
