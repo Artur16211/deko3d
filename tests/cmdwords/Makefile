@@ -1,9 +1,10 @@
 # tests/cmdwords: cmdwords.nro, which records deko3d calls in capture mode (dkCmdBufBeginCaptureCmds) and checks the
 # command words they make, linked against this tree's lib/libdeko3dd.a, the debug library, which checks each call's
 # input (build the library first); an error it reports ends the check that made it. Each source/t_*.c adds its
-# checks. The NRO prints one line a check, then a summary, with svcOutputDebugString and to stdout, and returns 1 when
-# a check failed. It records commands only: nothing is submitted to the GPU. Its __appInit opens only sm and the
-# applet service, so it also runs where a program may not open the file system or the clock itself.
+# checks. The NRO prints one line a check, then a summary, with svcOutputDebugString, to stdout and to
+# sdmc:/switch/deko3d_test/cmdwords.txt, and returns 1 when a check failed. It records commands only: nothing is
+# submitted to the GPU. Its __appInit opens only sm, the applet service and the SD card (the checks run without it),
+# so it also runs where a program may not open the clock itself.
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
 endif
