@@ -9,7 +9,7 @@
 #include "shaders.h"
 
 typedef struct {
-	uint32_t count, sumBaseVertex, sumBaseInstance, pad;
+	uint32_t count, sumBaseVertex, sumBaseInstance, sumInstanceId;
 } Acc;
 
 static const uint32_t ACC_OFF = GPU_SCRATCH, COUNT_OFF = GPU_SCRATCH + 0x100, IDX_OFF = GPU_SCRATCH + 0x1000,
@@ -50,8 +50,8 @@ static Acc run(Gpu* g, bool indexed, uint32_t count, uint32_t maxDrawCount, uint
 static bool expect(const char* name, Acc got, uint32_t count, uint32_t sumBaseVertex, uint32_t sumBaseInstance)
 {
 	bool ok = got.count == count && got.sumBaseVertex == sumBaseVertex && got.sumBaseInstance == sumBaseInstance;
-	report(name, ok, "%u invocations, gl_BaseVertex sum %u, gl_BaseInstance sum %u; wants %u, %u, %u",
-		got.count, got.sumBaseVertex, got.sumBaseInstance, count, sumBaseVertex, sumBaseInstance);
+	report(name, ok, "%u invocations, gl_BaseVertex sum %u, gl_BaseInstance sum %u (gl_InstanceID sum %u); wants %u, %u, %u",
+		got.count, got.sumBaseVertex, got.sumBaseInstance, got.sumInstanceId, count, sumBaseVertex, sumBaseInstance);
 	return ok;
 }
 
@@ -60,6 +60,17 @@ CHECK(gpu_multi_draw_indirect_count)
 	(void)device; (void)cmdbuf;
 	Gpu* g = gpu();
 	bool ok = true;
+
+	// For comparison: deko3d's plain instanced draw, 3 points x 2 instances from instance 5
+	{
+		Acc* acc = (Acc*)(g->cpu + ACC_OFF);
+		memset(acc, 0, sizeof(*acc));
+		bindCounting(g);
+		dkCmdBufDraw(g->cmdbuf, DkPrimitive_Points, 3, 2, 0, 5);
+		dkCmdBufBarrier(g->cmdbuf, DkBarrier_Full, 0);
+		gpuSubmit();
+		ok &= expect("multi_draw_reference_plain_instanced_draw", *acc, 6, 0, 30);
+	}
 
 	// Non-indexed entries, 6 words apart: vertex count, instance count, first vertex, first instance, 2 extra words
 	static const uint32_t arrays[5][6] = {
