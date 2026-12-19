@@ -43,20 +43,20 @@ CHECK(gpu_fast_clear)
 	DkResult r4 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RG16_Float, color);
 	report("fast_clear_register_unsupported_format", r4 == DkResult_NotImplemented, "DkResult %d", r4);
 	ok &= r4 == DkResult_NotImplemented;
-	// The system lets only some processes write the table (reading it works for all)
-	Result rc = nvGpuZbcAddDepth(1.0f);
-	if (R_VALUE(rc) == MAKERESULT(Module_LibnxNvidia, LibnxNvidiaError_IoctlFailed))
-		report("fast_clear_register_not_permitted_for_this_process_skipped", true, NULL);
-	else
+	DkResult r2 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RGBA32_Float, colorF);
+	DkResult r3 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RG16_Float, zero);
+	DkResult r5 = dkDeviceRegisterFastClearDepth(g->device, 0.25f);
+	report("fast_clear_register_rgba8", r1 == DkResult_Success, "DkResult %d", r1);
+	report("fast_clear_register_rgba32f", r2 == DkResult_Success, "DkResult %d", r2);
+	report("fast_clear_register_zero_any_format", r3 == DkResult_Success, "DkResult %d", r3);
+	report("fast_clear_register_depth", r5 == DkResult_Success, "DkResult %d", r5);
+	ok &= r1 == DkResult_Success && r2 == DkResult_Success && r3 == DkResult_Success && r5 == DkResult_Success;
+	u32 slot = 0, mask = 0;
+	if (R_SUCCEEDED(nvGpuZbcGetActiveSlotMask(&slot, &mask)))
 	{
-		DkResult r2 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RGBA32_Float, colorF);
-		DkResult r3 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RG16_Float, zero);
-		DkResult r5 = dkDeviceRegisterFastClearDepth(g->device, 0.25f);
-		report("fast_clear_register_rgba8", r1 == DkResult_Success, "DkResult %d", r1);
-		report("fast_clear_register_rgba32f", r2 == DkResult_Success, "DkResult %d", r2);
-		report("fast_clear_register_zero_any_format", r3 == DkResult_Success, "DkResult %d", r3);
-		report("fast_clear_register_depth", r5 == DkResult_Success, "DkResult %d (system 0x%x)", r5, rc);
-		ok &= r1 == DkResult_Success && r2 == DkResult_Success && r3 == DkResult_Success && r5 == DkResult_Success;
+		char line[96];
+		snprintf(line, sizeof(line), "fast_clear_table_active_slot_%u_mask_0x%x", slot, mask);
+		report(line, true, NULL);
 	}
 
 	// color: clear, copy out, compare
