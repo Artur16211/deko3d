@@ -954,6 +954,17 @@ DK_CONSTEXPR void dkColorWriteStateSetMask(DkColorWriteState* state, uint32_t id
 	state->masks |= (colorWriteMask&0xF) << (id*4);
 }
 
+// Render target format classes that have their own color reduction thresholds
+typedef enum DkColorReductionFormat
+{
+	DkColorReductionFormat_Unorm8  = 0,
+	DkColorReductionFormat_Unorm10 = 1,
+	DkColorReductionFormat_Unorm16 = 2,
+	DkColorReductionFormat_Fp11    = 3,
+	DkColorReductionFormat_Fp16    = 4,
+	DkColorReductionFormat_Srgb8   = 5,
+} DkColorReductionFormat;
+
 typedef enum DkBlendOp
 {
 	DkBlendOp_Add    = 1,
@@ -1345,6 +1356,12 @@ void dkCmdBufSetCoverageModulationTable(DkCmdBuf obj, float const table[16]);
 void dkCmdBufSetDepthBounds(DkCmdBuf obj, bool enable, float near, float far);
 void dkCmdBufSetAlphaRef(DkCmdBuf obj, float ref);
 void dkCmdBufSetBlendConst(DkCmdBuf obj, float red, float green, float blue, float alpha);
+// Color reduction lets the GPU store blended pixels of a compressed render target in reduced form when the
+// blended colors of a tile differ by no more than a threshold (off by default). Thresholds, per format class:
+// allCoveredAllHitOnce for tiles every sample of which was written once, allCovered for fully covered tiles;
+// 8 bits (6 bits for DkColorReductionFormat_Fp11).
+void dkCmdBufSetColorReduction(DkCmdBuf obj, bool enable);
+void dkCmdBufSetColorReductionThresholds(DkCmdBuf obj, DkColorReductionFormat format, uint32_t allCoveredAllHitOnce, uint32_t allCovered);
 void dkCmdBufSetStencil(DkCmdBuf obj, DkFace face, uint8_t mask, uint8_t funcRef, uint8_t funcMask);
 void dkCmdBufSetPrimitiveRestart(DkCmdBuf obj, bool enable, uint32_t index);
 void dkCmdBufSetPatchSize(DkCmdBuf obj, uint32_t size);

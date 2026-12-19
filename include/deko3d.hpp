@@ -232,6 +232,8 @@ namespace dk
 		void setDepthBounds(bool enable, float near, float far);
 		void setAlphaRef(float ref);
 		void setBlendConst(float red, float green, float blue, float alpha);
+		void setColorReduction(bool enable);
+		void setColorReductionThresholds(DkColorReductionFormat format, uint32_t allCoveredAllHitOnce, uint32_t allCovered);
 		void setStencil(DkFace face, uint8_t mask, uint8_t funcRef, uint8_t funcMask);
 		void setPrimitiveRestart(bool enable, uint32_t index);
 		void setPatchSize(uint32_t size);
@@ -913,6 +915,16 @@ namespace dk
 	inline void CmdBuf::setAlphaRef(float ref)
 	{
 		::dkCmdBufSetAlphaRef(*this, ref);
+	}
+
+	inline void CmdBuf::setColorReduction(bool enable)
+	{
+		::dkCmdBufSetColorReduction(*this, enable);
+	}
+
+	inline void CmdBuf::setColorReductionThresholds(DkColorReductionFormat format, uint32_t allCoveredAllHitOnce, uint32_t allCovered)
+	{
+		::dkCmdBufSetColorReductionThresholds(*this, format, allCoveredAllHitOnce, allCovered);
 	}
 
 	inline void CmdBuf::setBlendConst(float red, float green, float blue, float alpha)

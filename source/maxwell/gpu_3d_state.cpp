@@ -358,3 +358,32 @@ void dkCmdBufSetTessInnerLevels(DkCmdBuf obj, float level0, float level1)
 
 	w << Cmd(3D, TessellationInnerLevels{}, level0, level1);
 }
+
+void dkCmdBufSetColorReduction(DkCmdBuf obj, bool enable)
+{
+	DK_ENTRYPOINT(obj);
+	CmdBufWriter w{obj};
+	w.reserve(1);
+	w << CmdInline(3D, ColorReductionEnable{}, enable);
+}
+
+void dkCmdBufSetColorReductionThresholds(DkCmdBuf obj, DkColorReductionFormat format, uint32_t allCoveredAllHitOnce, uint32_t allCovered)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_BAD_INPUT(format > DkColorReductionFormat_Srgb8, "invalid format class");
+	// NVB197_SET_REDUCE_COLOR_THRESHOLDS_*: ALL_COVERED_ALL_HIT_ONCE in the low bits, ALL_COVERED from bit 16
+	uint32_t mask = format == DkColorReductionFormat_Fp11 ? 0x3F : 0xFF;
+	uint32_t value = (allCoveredAllHitOnce & mask) | (allCovered & mask) << 16;
+	CmdBufWriter w{obj};
+	w.reserve(2);
+	switch (format)
+	{
+		default:
+		case DkColorReductionFormat_Unorm8:  w << Cmd(3D, ColorReductionConfig0{}, value); break;
+		case DkColorReductionFormat_Unorm10: w << Cmd(3D, ColorReductionConfig1{}, value); break;
+		case DkColorReductionFormat_Unorm16: w << Cmd(3D, ColorReductionConfig2{}, value); break;
+		case DkColorReductionFormat_Fp11:    w << Cmd(3D, ColorReductionConfig3{}, value); break;
+		case DkColorReductionFormat_Fp16:    w << Cmd(3D, ColorReductionConfig4{}, value); break;
+		case DkColorReductionFormat_Srgb8:   w << Cmd(3D, ColorReductionConfig5{}, value); break;
+	}
+}
