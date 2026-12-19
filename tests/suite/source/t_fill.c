@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The copy class's registers (source/maxwell/engine_copy.def), on the subchannel deko3d binds it to
 // (source/maxwell/helpers.h).

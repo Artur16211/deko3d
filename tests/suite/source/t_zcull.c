@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The 3D class's INVALIDATE_ZCULL (byte 0x1958) and CLEAR_ZCULL_REGION (byte 0x12c8), open-gpu-doc clb197.h. Writing
 // 0 to the second clears no region: Z_ENABLE and STENCIL_ENABLE are its bits 0 and 4.

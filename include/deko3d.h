@@ -726,7 +726,7 @@ typedef struct DkBufExtents
 
 // A texture handle is an image index (bits 0-19) and a sampler index (bits 20-31): the two halves can also be
 // combined in a shader at run time, e.g. from a uniform buffer holding dkMakeImageHandle and dkMakeSamplerHandle
-// values, as sampler2D(uvec2(image | sampler, 0)) with GL_ARB_bindless_texture (see tests/handles).
+// values, as sampler2D(uvec2(image | sampler, 0)) with GL_ARB_bindless_texture (see tests/suite).
 DK_CONSTEXPR DkResHandle dkMakeImageHandle(uint32_t id)
 {
 	return id & ((1U << 20) - 1);

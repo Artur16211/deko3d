@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // SET_RENDER_ENABLE_A to C of the 3D class, method 0x554 on subchannel 0: the address, high word first, then the
 // mode (open-gpu-doc clb197.h; the words a program that writes them by hand sends).

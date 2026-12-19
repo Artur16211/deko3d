@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // A one-level 2D image of @p format, @p w x @p h: its size, and the tile height (log2 of gobs) its texture
 // descriptor gives the GPU (TIC word 3, bits 3 to 5, source/maxwell/texture_image_control_block.h).

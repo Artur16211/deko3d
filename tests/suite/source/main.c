@@ -5,7 +5,9 @@
 #include <sys/stat.h>
 #include <switch.h>
 
-#include "cmdwords.h"
+#include <stdarg.h>
+
+#include "suite.h"
 
 static Check* s_checks;
 static uint32_t s_errorCount;
@@ -114,34 +116,7 @@ bool lastWrite(const Capture* cap, uint32_t subchannel, uint32_t method, uint32_
 	return false;
 }
 
-// libnx's start, less the services the checks do not use (time, file system, hid)
-void __appInit(void)
-{
-	if (R_FAILED(smInitialize()))
-		diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_InitFail_SM));
-	if (R_SUCCEEDED(setsysInitialize()))
-	{
-		SetSysFirmwareVersion firmware;
-		if (R_SUCCEEDED(setsysGetFirmwareVersion(&firmware)))
-			hosversionSet(MAKEHOSVERSION(firmware.major, firmware.minor, firmware.micro));
-		setsysExit();
-	}
-	if (R_FAILED(appletInitialize()))
-		diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_InitFail_AM));
-	// the SD card, for the results file; without it the checks still run
-	if (R_SUCCEEDED(fsInitialize()) && R_FAILED(fsdevMountSdmc()))
-		fsExit();
-}
-
-void __appExit(void)
-{
-	fsdevUnmountAll();
-	fsExit();
-	appletExit();
-	smExit();
-}
-
-// sdmc:/switch/deko3d_test/<name of the NRO>.txt (cmdwords.txt when it has no name): the lines of the last run
+// sdmc:/switch/deko3d_test/<name of the NRO>.txt (deko3d_test.txt when it has no name): the lines of the last run
 static FILE* s_results;
 
 static FILE* openResults(int argc, char** argv, const char* fallback)
@@ -160,9 +135,13 @@ static FILE* openResults(int argc, char** argv, const char* fallback)
 	return fopen(path, "w");
 }
 
+// The failed lines, shown on the screen at the end
+#define MAX_SHOWN 40
+static char s_failures[MAX_SHOWN][160];
+static unsigned s_numFailures, s_passed, s_failed;
+
 static void say(const char* line)
 {
-	fputs(line, stdout);
 	svcOutputDebugString(line, strlen(line));
 	if (s_results)
 	{
@@ -171,21 +150,116 @@ static void say(const char* line)
 	}
 }
 
+static void result(const char* name, bool ok, const char* why)
+{
+	char line[640];
+	snprintf(line, sizeof(line), "%s %s%s%s\n", ok ? "PASS" : "FAIL", name, why[0] ? ": " : "", why);
+	say(line);
+	if (ok)
+		s_passed ++;
+	else
+	{
+		s_failed ++;
+		if (s_numFailures < MAX_SHOWN)
+			snprintf(s_failures[s_numFailures++], sizeof(s_failures[0]), "%s", line);
+	}
+}
+
+void report(const char* name, bool ok, const char* fmt, ...)
+{
+	char why[512] = "";
+	if (!ok && fmt)
+	{
+		va_list ap;
+		va_start(ap, fmt);
+		vsnprintf(why, sizeof(why), fmt, ap);
+		va_end(ap);
+	}
+	result(name, ok, why);
+}
+
+static DkDevice s_device;
+static Gpu s_gpu;
+static bool s_hasGpu;
+
+static void makeQueue(void)
+{
+	DkQueueMaker queueMaker;
+	dkQueueMakerDefaults(&queueMaker, s_device); // graphics and compute, Zcull enabled
+	s_gpu.queue = dkQueueCreate(&queueMaker);
+}
+
+Gpu* gpu(void)
+{
+	if (s_hasGpu)
+		return &s_gpu;
+	s_gpu.device = s_device;
+	DkMemBlockMaker memMaker;
+	dkMemBlockMakerDefaults(&memMaker, s_device, GPU_DATA_SIZE);
+	memMaker.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+	s_gpu.data = dkMemBlockCreate(&memMaker);
+	s_gpu.cpu = dkMemBlockGetCpuAddr(s_gpu.data);
+	s_gpu.gpu = dkMemBlockGetGpuAddr(s_gpu.data);
+	dkMemBlockMakerDefaults(&memMaker, s_device, 0x10000);
+	memMaker.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code;
+	s_gpu.code = dkMemBlockCreate(&memMaker);
+	s_gpu.codeUsed = 0;
+	DkCmdBufMaker cmdbufMaker;
+	dkCmdBufMakerDefaults(&cmdbufMaker, s_device);
+	s_gpu.cmdbuf = dkCmdBufCreate(&cmdbufMaker);
+	dkCmdBufAddMemory(s_gpu.cmdbuf, s_gpu.data, 0, GPU_CMD_SIZE);
+	makeQueue();
+	s_hasGpu = true;
+	return &s_gpu;
+}
+
+void gpuSubmit(void)
+{
+	dkQueueSubmitCommands(s_gpu.queue, dkCmdBufFinishList(s_gpu.cmdbuf));
+	dkQueueWaitIdle(s_gpu.queue);
+	dkCmdBufClear(s_gpu.cmdbuf);
+	dkCmdBufAddMemory(s_gpu.cmdbuf, s_gpu.data, 0, GPU_CMD_SIZE);
+}
+
+void gpuShader(DkShader* shader, const void* dksh, uint32_t size)
+{
+	uint32_t at = (s_gpu.codeUsed + DK_SHADER_CODE_ALIGNMENT - 1) & ~(DK_SHADER_CODE_ALIGNMENT - 1);
+	memcpy((uint8_t*)dkMemBlockGetCpuAddr(s_gpu.code) + at, dksh, size);
+	s_gpu.codeUsed = at + size;
+	DkShaderMaker shaderMaker;
+	dkShaderMakerDefaults(&shaderMaker, s_gpu.code, at);
+	dkShaderInitialize(shader, &shaderMaker);
+}
+
+// After a check ended on an error: record from the start again, and a new queue if the GPU put it in error state
+static void recoverGpu(void)
+{
+	if (!s_hasGpu)
+		return;
+	dkCmdBufClear(s_gpu.cmdbuf);
+	dkCmdBufAddMemory(s_gpu.cmdbuf, s_gpu.data, 0, GPU_CMD_SIZE);
+	if (dkQueueIsInErrorState(s_gpu.queue))
+	{
+		dkQueueDestroy(s_gpu.queue);
+		makeQueue();
+	}
+}
+
 int main(int argc, char** argv)
 {
-	s_results = openResults(argc, argv, "cmdwords");
+	s_results = openResults(argc, argv, "deko3d_test");
 
 	DkDeviceMaker deviceMaker;
 	dkDeviceMakerDefaults(&deviceMaker);
 	deviceMaker.cbDebug = recordError;
 	deviceMaker.cbAlloc = countedAlloc;
 	deviceMaker.cbFree = countedFree;
-	DkDevice device = dkDeviceCreate(&deviceMaker);
+	DkDevice device = s_device = dkDeviceCreate(&deviceMaker);
 	DkCmdBufMaker cmdbufMaker;
 	dkCmdBufMakerDefaults(&cmdbufMaker, device);
 	DkCmdBuf cmdbuf = dkCmdBufCreate(&cmdbufMaker);
 
-	unsigned passed = 0, failed = 0;
+	// The console comes after the checks: one of them presents to the default window itself
 	for (Check* c = s_checks; c; c = c->next)
 	{
 		char why[512] = "";
@@ -197,22 +271,50 @@ int main(int argc, char** argv)
 			snprintf(why, sizeof(why), "deko3d error, %s", s_lastError);
 			ok = false;
 			cmdbuf = dkCmdBufCreate(&cmdbufMaker);
+			s_inCheck = false;
+			recoverGpu();
 		}
 		else
 			ok = c->run(device, cmdbuf, why, sizeof(why));
 		s_inCheck = false;
-		char line[640];
-		snprintf(line, sizeof(line), "%s %s%s%s\n", ok ? "PASS" : "FAIL", c->name, why[0] ? ": " : "", why);
-		say(line);
-		ok ? passed ++ : failed ++;
+		result(c->name, ok, why);
+		if (s_hasGpu && dkQueueIsInErrorState(s_gpu.queue))
+			recoverGpu(); // a GPU fault: the next checks get a new queue
 	}
 	char summary[96];
-	snprintf(summary, sizeof(summary), "SUMMARY %u passed, %u failed\n", passed, failed);
+	snprintf(summary, sizeof(summary), "SUMMARY %u passed, %u failed\n", s_passed, s_failed);
 	say(summary);
+	if (s_results)
+		fclose(s_results), s_results = NULL;
 
+	if (s_hasGpu)
+	{
+		dkQueueDestroy(s_gpu.queue);
+		dkCmdBufDestroy(s_gpu.cmdbuf);
+		dkMemBlockDestroy(s_gpu.code);
+		dkMemBlockDestroy(s_gpu.data);
+	}
 	dkCmdBufDestroy(cmdbuf);
 	dkDeviceDestroy(device);
-	if (s_results)
-		fclose(s_results);
-	return failed ? 1 : 0;
+
+	// The summary and the failed lines stay on the screen until + is pressed
+	consoleInit(NULL);
+	printf("deko3d_test: %u passed, %u failed\n\n", s_passed, s_failed);
+	for (unsigned i = 0; i < s_numFailures; i ++)
+		printf("%s", s_failures[i]);
+	if (s_failed > s_numFailures)
+		printf("... and %u more\n", s_failed - s_numFailures);
+	printf("\nAll lines: sdmc:/switch/deko3d_test/<name of the NRO>.txt\nPress + to exit\n");
+	PadState pad;
+	padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+	padInitializeDefault(&pad);
+	while (appletMainLoop())
+	{
+		padUpdate(&pad);
+		if (padGetButtonsDown(&pad) & HidNpadButton_Plus)
+			break;
+		consoleUpdate(NULL);
+	}
+	consoleExit(NULL);
+	return s_failed ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The 3D class's transform feedback registers of buffer 0, as a program that captures gl_Position into it with raw
 // methods writes them (envytools rnndb graph/gf100_3d.xml TFB_BUFFER, TFB_STREAM, TFB_ENABLE, TFB_VARYING_LOCS).

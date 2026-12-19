@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The 2D class's PixelsFromMemory registers (source/maxwell/engine_2d.def), on the subchannel deko3d binds it to
 // (source/maxwell/helpers.h).

@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // DRAW_TEXTURE's twelve registers from method 0x420, as emulators read them (yuzu's maxwell_3d.h DrawTexture):
 // destination origin and size in signed 20.12 fixed point, texels a pixel in signed 32.32 (low word first), the

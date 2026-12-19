@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // Recording calls of a list until the command buffer needs several control memory chunks, then clearing it, over
 // and over: the chunks go back to the command buffer's free list, so the device's live allocations stay the same

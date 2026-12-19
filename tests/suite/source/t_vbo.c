@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The 3D class's vertex array registers (source/maxwell/engine_3d.def): VertexArray[i].Start at 0x701+4*i (high,
 // low) and VertexArrayLimit[i] at 0x7C0+2*i (high, low).

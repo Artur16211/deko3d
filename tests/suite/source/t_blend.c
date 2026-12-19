@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The 3D class's IndependentBlend registers of render target 0 (source/maxwell/engine_3d.def): the colour's and
 // the alpha's destination factor.

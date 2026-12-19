@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "cmdwords.h"
+#include "suite.h"
 
 // The 3D class's Zcull storage registers (source/maxwell/engine_3d.def; NVB197_SET_ZCULL_STORAGE_A to D,
 // NVB197_STORE_ZCULL, NVB197_LOAD_ZCULL, NVB197_ZCULL_SYNC).
