@@ -161,6 +161,8 @@ namespace dk
 		void* getCpuAddr();
 		DkGpuAddr getGpuAddr();
 		uint32_t getSize();
+		DkResult mapPages(uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size);
+		DkResult unmapPages(uint32_t offset, uint32_t size);
 		DkResult flushCpuCache(uint32_t offset, uint32_t size);
 	};
 
@@ -628,6 +630,16 @@ namespace dk
 	inline DkGpuAddr MemBlock::getGpuAddr()
 	{
 		return ::dkMemBlockGetGpuAddr(*this);
+	}
+
+	inline DkResult MemBlock::mapPages(uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size)
+	{
+		return ::dkMemBlockMapPages(*this, offset, mem, memOffset, size);
+	}
+
+	inline DkResult MemBlock::unmapPages(uint32_t offset, uint32_t size)
+	{
+		return ::dkMemBlockUnmapPages(*this, offset, size);
 	}
 
 	inline uint32_t MemBlock::getSize()

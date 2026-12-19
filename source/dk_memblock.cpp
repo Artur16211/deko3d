@@ -26,6 +26,26 @@ DkResult MemBlock::initialize(uint32_t flags, void* storage, uint32_t size)
 			return DkResult_BadInput;
 	}
 
+	// Sparse blocks: GPU address reservations only
+	if (flags & DkMemBlockFlags_Sparse)
+	{
+		if (gpuAccess == DkMemAccess_None || (flags & DkMemBlockFlags_Code) || storage || (size & (DK_SPARSE_PAGE_SIZE-1)))
+			return DkResult_BadInput;
+		m_flags = flags | (gpuAccess << DkMemBlockFlags_GpuAccessShift); // no CPU access
+		m_sparseSize = size;
+		if (R_FAILED(nvAddressSpaceAlloc(getDevice()->getAddrSpace(), true, size, &m_gpuAddrPitch)))
+		{
+			m_gpuAddrPitch = DK_GPU_ADDR_INVALID;
+			return DkResult_Fail;
+		}
+		if ((flags & DkMemBlockFlags_Image) && R_FAILED(nvAddressSpaceAlloc(getDevice()->getAddrSpace(), true, size, &m_gpuAddrGeneric)))
+		{
+			m_gpuAddrGeneric = DK_GPU_ADDR_INVALID;
+			return DkResult_Fail;
+		}
+		return DkResult_Success;
+	}
+
 	// Validate access bits for image memory
 	if (flags & DkMemBlockFlags_Image)
 	{
@@ -108,6 +128,18 @@ DkResult MemBlock::initialize(uint32_t flags, void* storage, uint32_t size)
 
 void MemBlock::destroy()
 {
+	if (isSparse())
+	{
+		unmapSparsePages(0, m_sparseSize);
+		if (m_gpuAddrGeneric != DK_GPU_ADDR_INVALID)
+			nvAddressSpaceFree(getDevice()->getAddrSpace(), m_gpuAddrGeneric, m_sparseSize);
+		if (m_gpuAddrPitch != DK_GPU_ADDR_INVALID)
+			nvAddressSpaceFree(getDevice()->getAddrSpace(), m_gpuAddrPitch, m_sparseSize);
+		m_gpuAddrGeneric = DK_GPU_ADDR_INVALID;
+		m_gpuAddrPitch = DK_GPU_ADDR_INVALID;
+		return;
+	}
+
 	if (m_gpuAddrCompressed != DK_GPU_ADDR_INVALID)
 	{
 		nvAddressSpaceUnmap(getDevice()->getAddrSpace(), m_gpuAddrCompressed);
@@ -151,6 +183,36 @@ DkGpuAddr MemBlock::getGpuAddrForImage(uint32_t offset, uint32_t size, NvKind ki
 		m_gpuAddrCompressed, offset, size, kind)))
 		DK_ERROR(DkResult_Fail, "failed to remap memory block for image usage");
 	return m_gpuAddrCompressed + offset;
+}
+
+void MemBlock::unmapSparsePages(uint32_t offset, uint32_t size) noexcept
+{
+	// Every page is its own mapping (see mapPages); pages with nothing mapped just fail to unmap
+	NvAddressSpace* as = getDevice()->getAddrSpace();
+	for (uint32_t pos = offset; pos < offset + size; pos += DK_SPARSE_PAGE_SIZE)
+	{
+		nvAddressSpaceUnmap(as, m_gpuAddrPitch + pos);
+		if (m_gpuAddrGeneric != DK_GPU_ADDR_INVALID)
+			nvAddressSpaceUnmap(as, m_gpuAddrGeneric + pos);
+	}
+}
+
+DkResult MemBlock::mapPages(uint32_t offset, MemBlock const& mem, uint32_t memOffset, uint32_t size) noexcept
+{
+	NvAddressSpace* as = getDevice()->getAddrSpace();
+	uint32_t cacheFlag = isGpuCached() ? NvMapBufferFlags_IsCacheable : 0;
+	unmapSparsePages(offset, size);
+	for (uint32_t pos = 0; pos < size; pos += DK_SPARSE_PAGE_SIZE)
+	{
+		if (R_FAILED(nvioctlNvhostAsGpu_MapBufferEx(as->fd, NvMapBufferFlags_FixedOffset | cacheFlag, NvKind_Pitch,
+			mem.getHandle(), as->page_size, memOffset + pos, DK_SPARSE_PAGE_SIZE, m_gpuAddrPitch + offset + pos, nullptr)))
+			return DkResult_Fail;
+		if (m_gpuAddrGeneric != DK_GPU_ADDR_INVALID &&
+			R_FAILED(nvioctlNvhostAsGpu_MapBufferEx(as->fd, NvMapBufferFlags_FixedOffset | cacheFlag, NvKind_Generic_16BX2,
+			mem.getHandle(), as->page_size, memOffset + pos, DK_SPARSE_PAGE_SIZE, m_gpuAddrGeneric + offset + pos, nullptr)))
+			return DkResult_Fail;
+	}
+	return DkResult_Success;
 }
 
 DkMemBlock dkMemBlockCreate(DkMemBlockMaker const* maker)
@@ -199,5 +261,25 @@ DkResult dkMemBlockFlushCpuCache(DkMemBlock obj, uint32_t offset, uint32_t size)
 	if (obj->isCpuCached() && size)
 		armDCacheFlush((uint8_t*)obj->getCpuAddr() + offset, size);
 
+	return DkResult_Success;
+}
+
+DkResult dkMemBlockMapPages(DkMemBlock obj, uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_BAD_INPUT(!obj->isSparse() || mem->isSparse() || mem->isGpuNoAccess(), "needs a sparse block and a block with memory");
+	DK_DEBUG_BAD_INPUT(obj->isImage() && !mem->isImage(), "the sparse block has DkMemBlockFlags_Image and mem not");
+	DK_DEBUG_BAD_INPUT((offset | memOffset | size) & (DK_SPARSE_PAGE_SIZE-1), "offsets and size must be multiples of DK_SPARSE_PAGE_SIZE");
+	DK_DEBUG_BAD_INPUT(uint64_t(offset) + size > obj->getSize() || uint64_t(memOffset) + size > mem->getSize(), "range out of bounds");
+	return obj->mapPages(offset, *mem, memOffset, size);
+}
+
+DkResult dkMemBlockUnmapPages(DkMemBlock obj, uint32_t offset, uint32_t size)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_BAD_INPUT(!obj->isSparse(), "needs a sparse block");
+	DK_DEBUG_BAD_INPUT((offset | size) & (DK_SPARSE_PAGE_SIZE-1), "offset and size must be multiples of DK_SPARSE_PAGE_SIZE");
+	DK_DEBUG_BAD_INPUT(uint64_t(offset) + size > obj->getSize(), "range out of bounds");
+	obj->unmapPages(offset, size);
 	return DkResult_Success;
 }

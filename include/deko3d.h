@@ -140,6 +140,7 @@ DK_CONSTEXPR void dkDeviceMakerDefaults(DkDeviceMaker* maker)
 }
 
 #define DK_MEMBLOCK_ALIGNMENT 0x1000
+#define DK_SPARSE_PAGE_SIZE 0x10000
 #define DK_CMDMEM_ALIGNMENT 4
 #define DK_QUEUE_MIN_CMDMEM_SIZE 0x10000
 #define DK_PER_WARP_SCRATCH_MEM_ALIGNMENT 0x200
@@ -187,6 +188,7 @@ enum
 	DkMemBlockFlags_GpuAccessMask  = DkMemAccess_Mask     << DkMemBlockFlags_GpuAccessShift,
 	DkMemBlockFlags_Code           = 1U << 4,
 	DkMemBlockFlags_Image          = 1U << 5,
+	DkMemBlockFlags_Sparse         = 1U << 6, // GPU addresses only, no memory: see dkMemBlockMapPages
 	DkMemBlockFlags_ZeroFillInit   = 1U << 8,
 };
 
@@ -1296,6 +1298,14 @@ void dkMemBlockDestroy(DkMemBlock obj);
 void* dkMemBlockGetCpuAddr(DkMemBlock obj);
 DkGpuAddr dkMemBlockGetGpuAddr(DkMemBlock obj);
 uint32_t dkMemBlockGetSize(DkMemBlock obj);
+// A DkMemBlockFlags_Sparse block (size a multiple of DK_SPARSE_PAGE_SIZE, no storage, no CPU access) reserves GPU
+// addresses without memory: the GPU reads zeros from pages with nothing mapped and drops writes to them.
+// dkMemBlockMapPages maps size bytes of mem (not sparse) at memOffset to the sparse block at offset; dkMemBlockUnmapPages
+// unmaps them again. Offsets and sizes are multiples of DK_SPARSE_PAGE_SIZE; mem must have the same GPU access and
+// DkMemBlockFlags_Image if the sparse block has it. Changes take effect at once: the GPU must not be using those pages.
+// Images on a sparse block cannot use DkImageFlags_HwCompression.
+DkResult dkMemBlockMapPages(DkMemBlock obj, uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size);
+DkResult dkMemBlockUnmapPages(DkMemBlock obj, uint32_t offset, uint32_t size);
 DkResult dkMemBlockFlushCpuCache(DkMemBlock obj, uint32_t offset, uint32_t size);
 
 DkResult dkFenceWait(DkFence* obj, int64_t timeout_ns);
