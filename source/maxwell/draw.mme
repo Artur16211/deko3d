@@ -100,3 +100,145 @@ DrawIndexed::
 	0 to mem
 	*DrawBaseVertex'0 to addr'mem # just in case reset this
 	VertexIdBase'0 to addr'mem    # and this too
+
+# Non-indexed multi-draw, draw count read by the GPU
+# Arguments:
+# - 0: Primitive
+# - 1: Maximum draw count (not zero)
+# - 2: Words in each entry after the four of DkDrawIndirectData
+# - 3: Draw count
+# - Then, for each of the maximum draw count entries: vertex count, instance count, first vertex, first instance
+#   (updates gl_BaseInstance), and the extra words. Entries past the draw count are fetched and ignored.
+# It is assumed that the caller of this macro used SelectDriverConstbuf previously.
+DrawIndirectCount::
+	fetch r4 # Fetch maximum draw count
+	fetch r5 # Fetch extra words per entry
+	fetch r3 # Fetch draw count
+.entry
+	bz r3 .discard
+	nop
+	dec r3 to r3
+	fetch r6 # Fetch vertex count
+	fetch r7 # Fetch instance count
+	DrawArraysFirst'0 to addr; fetch mem # Fetch first vertex
+	fetch r2 # Fetch first instance
+	DrawBaseInstance'0 to addr
+	r2 to mem
+	LoadConstbufOffset'1 to addr # Update gl_BaseInstance (c[0x0][0x004] in the deko3d driver constbuf)
+	0x004 to mem
+	r2 to mem
+	1 to r2 # r2 = 1 (needed for later)
+	bz r7 .skipExtra # Draw nothing if the instance count is zero
+	ei VertexBeginGlInstanceNext_Shift:r1 0:r0 2 to r1 # First instance: clear InstanceNext and InstanceCont
+.drawLoop
+	VertexBeginGl'0 to addr
+	r1 to mem
+	DrawArraysCount'0 to addr
+	r6 to mem
+	VertexEndGl'0 to addr'mem
+	dec r7 to r7
+	bnz r7 .drawLoop
+	ei VertexBeginGlInstanceNext_Shift:r1 0:r2 2 to r1 # i.e. r1 |= 1<<VertexBeginGlInstanceNext_Shift (and clear InstanceCont)
+.skipExtra
+	r5 to r6
+.skipLoop
+	bz r6 .next
+	nop
+	fetch r0
+	b .skipLoop
+	dec r6 to r6
+.discard
+	addi r5 4 to r6
+.discardLoop
+	fetch r0
+	dec r6 to r6
+	bnz r6 .discardLoop
+	nop
+.next
+	dec r4 to r4
+	bnz r4 .entry
+	nop
+	# Reset gl_BaseInstance and DrawBaseInstance back to 0
+	LoadConstbufOffset'1 to addr
+	0x004 to mem
+	0 to mem
+	DrawBaseInstance'0 to addr
+	*0 to mem
+	nop
+
+# Indexed multi-draw, draw count read by the GPU
+# Arguments:
+# - 0: Primitive
+# - 1: Maximum draw count (not zero)
+# - 2: Words in each entry after the five of DkDrawIndexedIndirectData
+# - 3: Draw count
+# - Then, for each of the maximum draw count entries: index count, instance count, first index, vertex offset
+#   (updates gl_BaseVertex), first instance (updates gl_BaseInstance), and the extra words. Entries past the draw count
+#   are fetched and ignored.
+# It is assumed that the caller of this macro used SelectDriverConstbuf previously.
+DrawIndexedIndirectCount::
+	fetch r4 # Fetch maximum draw count
+	fetch r5 # Fetch extra words per entry
+	fetch r3 # Fetch draw count
+.entry
+	bz r3 .discard
+	nop
+	dec r3 to r3
+	fetch r6 # Fetch index count
+	fetch r7 # Fetch instance count
+	DrawElementsFirst'0 to addr; fetch mem # Fetch first index
+	fetch r2 # Fetch vertex offset
+	VertexIdBase'0 to addr
+	r2 to mem
+	LoadConstbufOffset'1 to addr # Update gl_BaseVertex (c[0x0][0x000] in the deko3d driver constbuf)
+	0x000 to mem
+	r2 to mem
+	DrawBaseVertex'1 to addr
+	r2 to mem # DrawBaseVertex
+	fetch r2 # Fetch first instance
+	r2 to mem # DrawBaseInstance
+	LoadConstbufOffset'1 to addr # Update gl_BaseInstance (c[0x0][0x004] in the deko3d driver constbuf)
+	0x004 to mem
+	r2 to mem
+	1 to r2 # r2 = 1 (needed for later)
+	bz r7 .skipExtra # Draw nothing if the instance count is zero
+	ei VertexBeginGlInstanceNext_Shift:r1 0:r0 2 to r1 # First instance: clear InstanceNext and InstanceCont
+.drawLoop
+	VertexBeginGl'0 to addr
+	r1 to mem
+	DrawElementsCount'0 to addr
+	r6 to mem
+	VertexEndGl'0 to addr'mem
+	dec r7 to r7
+	bnz r7 .drawLoop
+	ei VertexBeginGlInstanceNext_Shift:r1 0:r2 2 to r1 # i.e. r1 |= 1<<VertexBeginGlInstanceNext_Shift (and clear InstanceCont)
+.skipExtra
+	r5 to r6
+.skipLoop
+	bz r6 .next
+	nop
+	fetch r0
+	b .skipLoop
+	dec r6 to r6
+.discard
+	addi r5 5 to r6
+.discardLoop
+	fetch r0
+	dec r6 to r6
+	bnz r6 .discardLoop
+	nop
+.next
+	dec r4 to r4
+	bnz r4 .entry
+	nop
+	# Reset gl_BaseVertex, gl_BaseInstance, DrawBaseVertex, DrawBaseInstance and VertexIdBase back to 0
+	LoadConstbufOffset'1 to addr
+	0x000 to mem
+	0 to mem
+	0 to mem
+	DrawBaseVertex'1 to addr
+	0 to mem
+	0 to mem
+	VertexIdBase'0 to addr
+	*0 to mem
+	nop

@@ -580,6 +580,44 @@ void dkCmdBufDrawIndexedIndirect(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indir
 	w.addRaw(indirect, 5, CtrlCmdGpfifoEntry::AutoKick);
 }
 
+namespace
+{
+	// Streams [count word][maxDrawCount entries of stride bytes] to a multi-draw macro (see draw.mme)
+	void drawIndirectCount(DkCmdBuf obj, uint16_t macro, uint32_t entryWords, DkPrimitive prim, DkGpuAddr indirect,
+		uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount)
+	{
+		DK_DEBUG_BAD_INPUT(indirect == DK_GPU_ADDR_INVALID || count == DK_GPU_ADDR_INVALID);
+		DK_DEBUG_DATA_ALIGN(indirect, 4);
+		DK_DEBUG_DATA_ALIGN(count, 4);
+		DK_DEBUG_BAD_INPUT((stride & 3) || stride < entryWords*4, "invalid stride");
+		if (!maxDrawCount)
+			return;
+		uint32_t strideWords = stride / 4;
+		uint32_t numParams = 4 + maxDrawCount*strideWords;
+		DK_DEBUG_BAD_INPUT(numParams > DK_MAX_INDIRECT_COUNT_WORDS, "maxDrawCount*stride too large");
+		CmdBufWriter w{obj};
+		w.reserve(4);
+
+		w << MacroInline(SelectDriverConstbuf, 0); // needed for updating gl_BaseVertex/gl_BaseInstance in the driver constbuf
+		w << CmdList<4>{ MakeCmdHeader(IncreaseOnce, numParams, Subchannel3D, macro), prim, maxDrawCount, strideWords - entryWords };
+		w.split(CtrlCmdGpfifoEntry::NoPrefetch);
+		w.addRaw(count, 1, CtrlCmdGpfifoEntry::NoPrefetch);
+		w.addRaw(indirect, maxDrawCount*strideWords, CtrlCmdGpfifoEntry::AutoKick);
+	}
+}
+
+void dkCmdBufDrawIndirectCount(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount)
+{
+	DK_ENTRYPOINT(obj);
+	drawIndirectCount(obj, MmeMacroDrawIndirectCount, 4, prim, indirect, stride, count, maxDrawCount);
+}
+
+void dkCmdBufDrawIndexedIndirectCount(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount)
+{
+	DK_ENTRYPOINT(obj);
+	drawIndirectCount(obj, MmeMacroDrawIndexedIndirectCount, 5, prim, indirect, stride, count, maxDrawCount);
+}
+
 uint32_t CmdBuf::getCoordFlags() const noexcept
 {
 	uint32_t flags = m_coordFlags == s_coordFromDevice ? getDevice()->getMaker().flags : m_coordFlags;

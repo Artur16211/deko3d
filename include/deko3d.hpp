@@ -251,6 +251,8 @@ namespace dk
 		void drawIndirect(DkPrimitive prim, DkGpuAddr indirect);
 		void drawIndexed(DkPrimitive prim, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance);
 		void drawIndexedIndirect(DkPrimitive prim, DkGpuAddr indirect);
+		void drawIndirectCount(DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount);
+		void drawIndexedIndirectCount(DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount);
 		void drawTexture(DkResHandle handle, DkDrawTextureRegion const& dstRegion, DkDrawTextureRegion const& srcRegion);
 		void dispatchCompute(uint32_t numGroupsX, uint32_t numGroupsY, uint32_t numGroupsZ);
 		void dispatchComputeIndirect(DkGpuAddr indirect);
@@ -1018,6 +1020,16 @@ namespace dk
 	inline void CmdBuf::drawIndexedIndirect(DkPrimitive prim, DkGpuAddr indirect)
 	{
 		::dkCmdBufDrawIndexedIndirect(*this, prim, indirect);
+	}
+
+	inline void CmdBuf::drawIndirectCount(DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount)
+	{
+		::dkCmdBufDrawIndirectCount(*this, prim, indirect, stride, count, maxDrawCount);
+	}
+
+	inline void CmdBuf::drawIndexedIndirectCount(DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount)
+	{
+		::dkCmdBufDrawIndexedIndirectCount(*this, prim, indirect, stride, count, maxDrawCount);
 	}
 
 	inline void CmdBuf::drawTexture(DkResHandle handle, DkDrawTextureRegion const& dstRegion, DkDrawTextureRegion const& srcRegion)

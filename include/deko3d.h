@@ -155,6 +155,7 @@ DK_CONSTEXPR void dkDeviceMakerDefaults(DkDeviceMaker* maker)
 #define DK_IMAGE_DESCRIPTOR_ALIGNMENT 0x20
 #define DK_SAMPLER_DESCRIPTOR_ALIGNMENT 0x20
 #define DK_ZCULL_STORAGE_ALIGNMENT 0x100
+#define DK_MAX_INDIRECT_COUNT_WORDS 0x1FFF
 #define DK_MAX_RENDER_TARGETS 8
 #define DK_NUM_VIEWPORTS 16
 #define DK_NUM_SCISSORS 16
@@ -1378,6 +1379,12 @@ void dkCmdBufDraw(DkCmdBuf obj, DkPrimitive prim, uint32_t vertexCount, uint32_t
 void dkCmdBufDrawIndirect(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indirect);
 void dkCmdBufDrawIndexed(DkCmdBuf obj, DkPrimitive prim, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance);
 void dkCmdBufDrawIndexedIndirect(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indirect);
+// Multi-draw with the draw count in GPU memory: draws min(*count, maxDrawCount) of the entries at indirect, stride
+// bytes apart (a multiple of 4, at least the size of DkDrawIndirectData / DkDrawIndexedIndirectData). The GPU reads
+// all maxDrawCount entries, so they must be readable; 4 + maxDrawCount*stride/4 must not exceed
+// DK_MAX_INDIRECT_COUNT_WORDS.
+void dkCmdBufDrawIndirectCount(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount);
+void dkCmdBufDrawIndexedIndirectCount(DkCmdBuf obj, DkPrimitive prim, DkGpuAddr indirect, uint32_t stride, DkGpuAddr count, uint32_t maxDrawCount);
 void dkCmdBufBindTransformFeedbackLayouts(DkCmdBuf obj, DkTransformFeedbackLayout const* const layouts[], uint32_t numLayouts);
 void dkCmdBufBindTransformFeedbackBuffers(DkCmdBuf obj, uint32_t firstId, DkBufExtents const buffers[], uint32_t numBuffers);
 void dkCmdBufBeginTransformFeedback(DkCmdBuf obj);
