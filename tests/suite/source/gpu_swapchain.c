@@ -65,12 +65,15 @@ CHECK(gpu_swapchain_active_images)
 	DkSwapchain swapchain = dkSwapchainCreate(&swapchainMaker);
 
 	bool ok = true, part;
+	report("swapchain_step_1_created_presenting_3", true, NULL); // the last step line shows where an error stopped it
 	uint32_t all3 = presentFrames(g, swapchain, views, 0.1f);
 	uint32_t active = dkSwapchainGetNumActiveImages(swapchain);
 	dkSwapchainSetNumActiveImages(swapchain, 2);
 	uint32_t active2 = dkSwapchainGetNumActiveImages(swapchain);
+	report("swapchain_step_2_presenting_2", true, NULL);
 	uint32_t two = presentFrames(g, swapchain, views, 0.2f);
 	dkSwapchainSetNumActiveImages(swapchain, 3);
+	report("swapchain_step_3_presenting_3_again", true, NULL);
 	uint32_t three = presentFrames(g, swapchain, views, 0.3f);
 	dkSwapchainDestroy(swapchain);
 	dkMemBlockDestroy(mem);
