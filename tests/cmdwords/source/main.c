@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <switch.h>
 
 #include "cmdwords.h"
@@ -127,24 +128,41 @@ void __appInit(void)
 	}
 	if (R_FAILED(appletInitialize()))
 		diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_InitFail_AM));
+	// the SD card, for the results file; without it the checks still run
+	if (R_SUCCEEDED(fsInitialize()) && R_FAILED(fsdevMountSdmc()))
+		fsExit();
 }
 
 void __appExit(void)
 {
+	fsdevUnmountAll();
+	fsExit();
 	appletExit();
 	smExit();
 }
+
+// sdmc:/switch/deko3d_test/cmdwords.txt: the lines of the last run
+static FILE* s_results;
 
 static void say(const char* line)
 {
 	fputs(line, stdout);
 	svcOutputDebugString(line, strlen(line));
+	if (s_results)
+	{
+		fputs(line, s_results);
+		fflush(s_results);
+	}
 }
 
 int main(int argc, char** argv)
 {
 	(void)argc;
 	(void)argv;
+
+	mkdir("sdmc:/switch", 0777);
+	mkdir("sdmc:/switch/deko3d_test", 0777);
+	s_results = fopen("sdmc:/switch/deko3d_test/cmdwords.txt", "w");
 
 	DkDeviceMaker deviceMaker;
 	dkDeviceMakerDefaults(&deviceMaker);
@@ -183,5 +201,7 @@ int main(int argc, char** argv)
 
 	dkCmdBufDestroy(cmdbuf);
 	dkDeviceDestroy(device);
+	if (s_results)
+		fclose(s_results);
 	return failed ? 1 : 0;
 }
