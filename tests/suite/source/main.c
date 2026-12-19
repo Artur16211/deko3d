@@ -289,6 +289,14 @@ int main(int argc, char** argv)
 {
 	s_results = openResults(argc, argv, "deko3d_test");
 
+	{
+		// How the program runs decides its GPU service and memory: a game runs as an application
+		AppletType type = appletGetAppletType();
+		char line[128];
+		snprintf(line, sizeof(line), "INFO applet type %d (%s)\n", (int)type,
+			type == AppletType_Application || type == AppletType_SystemApplication ? "application, like a game" : "applet");
+		say(line);
+	}
 	s_device = makeDevice();
 	DkDevice device = s_device;
 	DkCmdBufMaker cmdbufMaker;
