@@ -1285,7 +1285,8 @@ void dkDeviceDestroy(DkDevice obj);
 uint64_t dkDeviceGetCurrentTimestamp(DkDevice obj);
 // Adds a value to the GPU's zero-bandwidth clear table: clearing a DkImageFlags_HwCompression render target to a
 // registered value then writes no pixels, only compression state. The table is shared by every program and holds
-// a few entries; all zeroes, all ones, opaque black and depth 1.0 are always there. Colors: any format for all 0 or
+// a few entries; all zeroes, all ones, opaque black and depth 1.0 are always there. The system lets only some
+// processes write the table: DkResult_Fail when it refuses. Colors: any format for all 0 or
 // all 1, else DkImageFormat_RGBA8_Unorm / RGBX8_Unorm or RGBA32_Float (DkResult_NotImplemented otherwise).
 DkResult dkDeviceRegisterFastClearColor(DkDevice obj, DkImageFormat format, float const color[4]);
 DkResult dkDeviceRegisterFastClearDepth(DkDevice obj, float depth);

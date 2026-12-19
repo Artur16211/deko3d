@@ -40,26 +40,23 @@ CHECK(gpu_fast_clear)
 	static const float colorF[4] = { 0.1f, 0.2f, 0.3f, 0.4f };
 	static const float zero[4] = { 0, 0, 0, 0 };
 	DkResult r1 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RGBA8_Unorm, color);
-	DkResult r2 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RGBA32_Float, colorF);
-	DkResult r3 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RG16_Float, zero);
 	DkResult r4 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RG16_Float, color);
-	DkResult r5 = dkDeviceRegisterFastClearDepth(g->device, 0.25f);
-	report("fast_clear_register_rgba8", r1 == DkResult_Success, "DkResult %d", r1);
-	report("fast_clear_register_rgba32f", r2 == DkResult_Success, "DkResult %d", r2);
-	report("fast_clear_register_zero_any_format", r3 == DkResult_Success, "DkResult %d", r3);
 	report("fast_clear_register_unsupported_format", r4 == DkResult_NotImplemented, "DkResult %d", r4);
-	report("fast_clear_register_depth", r5 == DkResult_Success, "DkResult %d", r5);
-	ok &= r1 == DkResult_Success && r2 == DkResult_Success && r3 == DkResult_Success && r4 == DkResult_NotImplemented &&
-		r5 == DkResult_Success;
-	if (r5 != DkResult_Success)
+	ok &= r4 == DkResult_NotImplemented;
+	// The system lets only some processes write the table (reading it works for all)
+	Result rc = nvGpuZbcAddDepth(1.0f);
+	if (R_VALUE(rc) == MAKERESULT(Module_LibnxNvidia, LibnxNvidiaError_IoctlFailed))
+		report("fast_clear_register_not_permitted_for_this_process_skipped", true, NULL);
+	else
 	{
-		// what the system said (the call deko3d makes, repeated)
-		Result rc = nvGpuZbcAddDepth(0.25f);
-		u32 slot = 0, mask = 0;
-		Result rcMask = nvGpuZbcGetActiveSlotMask(&slot, &mask);
-		char line[160];
-		snprintf(line, sizeof(line), "fast_clear_system_result_add_depth_0x%x_get_slot_mask_0x%x_slot_%u_mask_0x%x", rc, rcMask, slot, mask);
-		report(line, true, NULL);
+		DkResult r2 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RGBA32_Float, colorF);
+		DkResult r3 = dkDeviceRegisterFastClearColor(g->device, DkImageFormat_RG16_Float, zero);
+		DkResult r5 = dkDeviceRegisterFastClearDepth(g->device, 0.25f);
+		report("fast_clear_register_rgba8", r1 == DkResult_Success, "DkResult %d", r1);
+		report("fast_clear_register_rgba32f", r2 == DkResult_Success, "DkResult %d", r2);
+		report("fast_clear_register_zero_any_format", r3 == DkResult_Success, "DkResult %d", r3);
+		report("fast_clear_register_depth", r5 == DkResult_Success, "DkResult %d (system 0x%x)", r5, rc);
+		ok &= r1 == DkResult_Success && r2 == DkResult_Success && r3 == DkResult_Success && r5 == DkResult_Success;
 	}
 
 	// color: clear, copy out, compare
