@@ -16,12 +16,19 @@ static int32_t s_liveAllocations;
 
 static jmp_buf s_checkFailed;
 static bool s_inCheck;
+static void logWarning(const char* context, const char* message);
 
 // deko3d calls this on an error and, when it returns, its own handler, which ends the program: inside a check the
 // error ends the check instead (the half-made objects are left as they are).
 static void recordError(void* userData, const char* context, DkResult result, const char* message)
 {
 	(void)userData;
+	if (result == DkResult_Success)
+	{
+		// A warning (e.g. the details of a GPU fault, one line each): written down, the check goes on
+		logWarning(context, message);
+		return;
+	}
 	s_errorCount ++;
 	snprintf(s_lastError, sizeof(s_lastError), "%s: %s (DkResult %d)", context, message, (int)result);
 	if (s_inCheck)
@@ -165,6 +172,13 @@ static void result(const char* name, bool ok, const char* why)
 	}
 }
 
+static void logWarning(const char* context, const char* message)
+{
+	char line[400];
+	snprintf(line, sizeof(line), "WARN %s: %s\n", context, message);
+	say(line);
+}
+
 void report(const char* name, bool ok, const char* fmt, ...)
 {
 	char why[512] = "";
@@ -221,40 +235,62 @@ void gpuSubmit(void)
 	dkCmdBufAddMemory(s_gpu.cmdbuf, s_gpu.data, 0, GPU_CMD_SIZE);
 }
 
-void gpuShader(DkShader* shader, const void* dksh, uint32_t size)
+#define MAX_SHADERS 16
+static struct { const void* dksh; DkShader shader; } s_shaders[MAX_SHADERS];
+static unsigned s_numShaders;
+
+DkShader const* gpuShader(const void* dksh, uint32_t size)
 {
+	for (unsigned i = 0; i < s_numShaders; i ++)
+		if (s_shaders[i].dksh == dksh)
+			return &s_shaders[i].shader;
 	uint32_t at = (s_gpu.codeUsed + DK_SHADER_CODE_ALIGNMENT - 1) & ~(DK_SHADER_CODE_ALIGNMENT - 1);
 	memcpy((uint8_t*)dkMemBlockGetCpuAddr(s_gpu.code) + at, dksh, size);
 	s_gpu.codeUsed = at + size;
 	DkShaderMaker shaderMaker;
 	dkShaderMakerDefaults(&shaderMaker, s_gpu.code, at);
-	dkShaderInitialize(shader, &shaderMaker);
+	s_shaders[s_numShaders].dksh = dksh;
+	dkShaderInitialize(&s_shaders[s_numShaders].shader, &shaderMaker);
+	return &s_shaders[s_numShaders++].shader;
 }
 
-// After a check ended on an error: record from the start again, and a new queue if the GPU put it in error state
+static DkDevice makeDevice(void);
+static bool s_gpuFaulted;
+
+// After a check ended on an error: record from the start again. After a GPU fault the process's GPU channels stop
+// working, so the next checks get a new device (its own address space) and new GPU objects; the old ones are left.
 static void recoverGpu(void)
 {
 	if (!s_hasGpu)
 		return;
-	dkCmdBufClear(s_gpu.cmdbuf);
-	dkCmdBufAddMemory(s_gpu.cmdbuf, s_gpu.data, 0, GPU_CMD_SIZE);
-	if (dkQueueIsInErrorState(s_gpu.queue))
+	if (!dkQueueIsInErrorState(s_gpu.queue))
 	{
-		dkQueueDestroy(s_gpu.queue);
-		makeQueue();
+		dkCmdBufClear(s_gpu.cmdbuf);
+		dkCmdBufAddMemory(s_gpu.cmdbuf, s_gpu.data, 0, GPU_CMD_SIZE);
+		return;
 	}
+	s_gpuFaulted = true;
+	s_hasGpu = false;
+	s_numShaders = 0;
+	s_device = makeDevice();
+}
+
+static DkDevice makeDevice(void)
+{
+	DkDeviceMaker deviceMaker;
+	dkDeviceMakerDefaults(&deviceMaker);
+	deviceMaker.cbDebug = recordError;
+	deviceMaker.cbAlloc = countedAlloc;
+	deviceMaker.cbFree = countedFree;
+	return dkDeviceCreate(&deviceMaker);
 }
 
 int main(int argc, char** argv)
 {
 	s_results = openResults(argc, argv, "deko3d_test");
 
-	DkDeviceMaker deviceMaker;
-	dkDeviceMakerDefaults(&deviceMaker);
-	deviceMaker.cbDebug = recordError;
-	deviceMaker.cbAlloc = countedAlloc;
-	deviceMaker.cbFree = countedFree;
-	DkDevice device = s_device = dkDeviceCreate(&deviceMaker);
+	s_device = makeDevice();
+	DkDevice device = s_device;
 	DkCmdBufMaker cmdbufMaker;
 	dkCmdBufMakerDefaults(&cmdbufMaker, device);
 	DkCmdBuf cmdbuf = dkCmdBufCreate(&cmdbufMaker);
@@ -263,6 +299,13 @@ int main(int argc, char** argv)
 	for (Check* c = s_checks; c; c = c->next)
 	{
 		char why[512] = "";
+		if (device != s_device)
+		{
+			// remade after a GPU fault: the capture checks move to it too
+			device = s_device;
+			dkCmdBufMakerDefaults(&cmdbufMaker, device);
+			cmdbuf = dkCmdBufCreate(&cmdbufMaker);
+		}
 		bool ok;
 		s_inCheck = true;
 		if (setjmp(s_checkFailed))
@@ -295,7 +338,8 @@ int main(int argc, char** argv)
 		dkMemBlockDestroy(s_gpu.data);
 	}
 	dkCmdBufDestroy(cmdbuf);
-	dkDeviceDestroy(device);
+	if (!s_gpuFaulted)
+		dkDeviceDestroy(device);
 
 	// The summary and the failed lines stay on the screen until + is pressed
 	consoleInit(NULL);

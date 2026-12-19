@@ -32,10 +32,6 @@ CHECK(gpu_texture_handles)
 		ssboOff = GPU_SCRATCH + 0x2000;
 	memset(g->cpu + GPU_SCRATCH, 0, 0x3000);
 
-	static DkShader shader;
-	static bool loaded;
-	if (!loaded)
-		gpuShader(&shader, handles_comp_dksh, handles_comp_dksh_size), loaded = true;
 
 	// the 2x2 image: red, green / blue, white
 	DkImageLayoutMaker layoutMaker;
@@ -73,7 +69,7 @@ CHECK(gpu_texture_handles)
 	dkCmdBufBindImageDescriptorSet(g->cmdbuf, g->gpu + imgDescOff, 1);
 	dkCmdBufBindSamplerDescriptorSet(g->cmdbuf, g->gpu + smpDescOff, 2);
 	dkCmdBufBarrier(g->cmdbuf, DkBarrier_None, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
-	DkShader const* shaders[] = { &shader };
+	DkShader const* shaders[] = { gpuShader(handles_comp_dksh, handles_comp_dksh_size) };
 	dkCmdBufBindShaders(g->cmdbuf, DkStageFlag_Compute, shaders, 1);
 	dkCmdBufBindUniformBuffer(g->cmdbuf, DkStage_Compute, 0, g->gpu + uboOff, DK_UNIFORM_BUF_ALIGNMENT);
 	dkCmdBufBindStorageBuffer(g->cmdbuf, DkStage_Compute, 0, g->gpu + ssboOff, 64);

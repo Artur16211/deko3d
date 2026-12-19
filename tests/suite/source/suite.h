@@ -79,8 +79,8 @@ Gpu* gpu(void);
 // Submits the command buffer, waits for the queue and starts recording again.
 void gpuSubmit(void);
 
-// Loads a DKSH into the shared code block (each shader once: keep the DkShader).
-void gpuShader(DkShader* shader, const void* dksh, uint32_t size);
+// The shader of a DKSH, loaded into the shared code block on first use (again after the GPU objects are remade).
+DkShader const* gpuShader(const void* dksh, uint32_t size);
 
 // Draw helpers (gpu_common.c): shaders/rect.vert with shaders/white.frag (white) or shaders/empty.frag (no color),
 // no culling, the given depth state; and a rectangle from (x0, y0) to (x1, y1) in clip space at depth z.

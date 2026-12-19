@@ -7,16 +7,10 @@
 void gpuBindRect(bool white, bool depthTest, bool depthWrite, DkCompareOp depthOp)
 {
 	Gpu* g = gpu();
-	static DkShader vs, whiteFs, emptyFs;
-	static bool loaded;
-	if (!loaded)
-	{
-		gpuShader(&vs, rect_vert_dksh, rect_vert_dksh_size);
-		gpuShader(&whiteFs, white_frag_dksh, white_frag_dksh_size);
-		gpuShader(&emptyFs, empty_frag_dksh, empty_frag_dksh_size);
-		loaded = true;
-	}
-	DkShader const* shaders[] = { &vs, white ? &whiteFs : &emptyFs };
+	DkShader const* shaders[] = {
+		gpuShader(rect_vert_dksh, rect_vert_dksh_size),
+		white ? gpuShader(white_frag_dksh, white_frag_dksh_size) : gpuShader(empty_frag_dksh, empty_frag_dksh_size),
+	};
 	dkCmdBufBindShaders(g->cmdbuf, DkStageFlag_GraphicsMask, shaders, 2);
 	dkCmdBufBindUniformBuffer(g->cmdbuf, DkStage_Vertex, 0, g->gpu + GPU_RECT_UBO, DK_UNIFORM_BUF_ALIGNMENT);
 	DkRasterizerState rast;

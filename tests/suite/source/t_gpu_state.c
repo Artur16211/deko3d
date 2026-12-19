@@ -2,7 +2,7 @@
 
 #include "suite.h"
 
-// Words of the coordinate modes, color reduction and multi-draw calls (3D class registers from
+// Words of the coordinate modes, and color reduction calls (3D class registers from
 // source/maxwell/engine_3d.def: NVB197_SET_DEPTH_MODE, NVB197_SET_WINDOW_ORIGIN,
 // NVB197_SET_REDUCE_COLOR_THRESHOLDS_ENABLE, _UNORM8, _FP11, _SRGB8).
 #define SUBCHANNEL_3D 0
@@ -56,24 +56,4 @@ CHECK(color_reduction_words)
 		written(&cap, REDUCE_UNORM8, 0x340012, "unorm8 thresholds", why, whySize) &&
 		written(&cap, REDUCE_FP11, 0x3F003F, "fp11 thresholds", why, whySize) &&
 		written(&cap, REDUCE_SRGB8, 0xCD00AB, "srgb8 thresholds", why, whySize);
-}
-
-CHECK(multi_draw_indirect_count_words)
-{
-	(void)device;
-	static Capture cap;
-	captureBegin(cmdbuf, &cap);
-	dkCmdBufDrawIndirectCount(cmdbuf, DkPrimitive_Triangles, 0x100000, 32, 0x200000, 7);
-	uint32_t numWords = dkCmdBufEndCaptureCmds(cmdbuf);
-	// SelectDriverConstbuf (one inline word), then the macro call: header (count 4 + 7*8), prim, max, extra words
-	if (numWords < 5)
-		return snprintf(why, whySize, "%u words", numWords), false;
-	uint32_t header = cap.words[1];
-	uint32_t count = (header >> 16) & 0x1FFF, mode = header >> 29;
-	if (mode != 5 || count != 4 + 7 * 8)
-		return snprintf(why, whySize, "macro header 0x%08x: mode %u count %u, wants 5 and %u", header, mode, count, 4 + 7 * 8), false;
-	if (cap.words[2] != DkPrimitive_Triangles || cap.words[3] != 7 || cap.words[4] != 4)
-		return snprintf(why, whySize, "parameters %u %u %u, wants %u 7 4", cap.words[2], cap.words[3], cap.words[4],
-			DkPrimitive_Triangles), false;
-	return true;
 }

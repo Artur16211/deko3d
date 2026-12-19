@@ -17,12 +17,8 @@ static const uint32_t ACC_OFF = GPU_SCRATCH, COUNT_OFF = GPU_SCRATCH + 0x100, ID
 
 static void bindCounting(Gpu* g)
 {
-	static DkShader vs;
-	static bool loaded;
-	if (!loaded)
-		gpuShader(&vs, count_vert_dksh, count_vert_dksh_size), loaded = true;
 	gpuBindRect(false, false, false, DkCompareOp_Always); // fragment shader and the other state
-	DkShader const* shaders[] = { &vs };
+	DkShader const* shaders[] = { gpuShader(count_vert_dksh, count_vert_dksh_size) };
 	dkCmdBufBindShaders(g->cmdbuf, DkStageFlag_Vertex, shaders, 1);
 	DkRasterizerState rast;
 	dkRasterizerStateDefaults(&rast);

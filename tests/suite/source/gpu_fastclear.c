@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <switch.h>
+
 #include "suite.h"
 
 #define SIZE 64
@@ -49,6 +51,16 @@ CHECK(gpu_fast_clear)
 	report("fast_clear_register_depth", r5 == DkResult_Success, "DkResult %d", r5);
 	ok &= r1 == DkResult_Success && r2 == DkResult_Success && r3 == DkResult_Success && r4 == DkResult_NotImplemented &&
 		r5 == DkResult_Success;
+	if (r5 != DkResult_Success)
+	{
+		// what the system said (the call deko3d makes, repeated)
+		Result rc = nvGpuZbcAddDepth(0.25f);
+		u32 slot = 0, mask = 0;
+		Result rcMask = nvGpuZbcGetActiveSlotMask(&slot, &mask);
+		char line[160];
+		snprintf(line, sizeof(line), "fast_clear_system_result_add_depth_0x%x_get_slot_mask_0x%x_slot_%u_mask_0x%x", rc, rcMask, slot, mask);
+		report(line, true, NULL);
+	}
 
 	// color: clear, copy out, compare
 	DkImage colorImage, depthImage;
