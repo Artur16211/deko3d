@@ -100,6 +100,39 @@ static uint64_t gpuTime(void (*record)(void*), void* arg, uint64_t* cpuNs)
 	return dkTimestampToNs(b - a);
 }
 
+// The GPU clock in MHz (0 if clkrst cannot be read): the GPU's own scaling changes short measurements
+static uint32_t gpuMHz(void)
+{
+	static bool tried, ok;
+	if (!tried)
+		tried = true, ok = R_SUCCEEDED(clkrstInitialize());
+	if (!ok)
+		return 0;
+	ClkrstSession session;
+	if (R_FAILED(clkrstOpenSession(&session, PcvModuleId_GPU, 3)))
+		return 0;
+	u32 hz = 0;
+	if (R_FAILED(clkrstGetClockRate(&session, &hz)))
+		hz = 0;
+	clkrstCloseSession(&session);
+	return hz / 1000000;
+}
+
+// Repeats a measurement: the fastest and the slowest of reps runs
+static uint64_t gpuTimeMin(void (*record)(void*), void* arg, int reps, uint64_t* slowest)
+{
+	uint64_t lo = ~0ull, hi = 0;
+	for (int i = 0; i < reps; i ++)
+	{
+		uint64_t ns = gpuTime(record, arg, NULL);
+		lo = ns < lo ? ns : lo;
+		hi = ns > hi ? ns : hi;
+	}
+	if (slowest)
+		*slowest = hi;
+	return lo;
+}
+
 typedef struct {
 	DkMemBlock mem;
 	DkImage image;
@@ -388,21 +421,26 @@ static void benchDraws(Image* target)
 	{
 		s_vs = vsVariants[v];
 		bindDraw(&s_whiteFs, false, false);
-		uint64_t a = gpuTime(recManyDraws, &w, NULL);
-		uint64_t b = gpuTime(recManyDrawsBaseInstance, &w, NULL);
-		say("1000 draws one by one, %s: gpu %llu us, with first instance 1 %llu us\n", vsNames[v],
-			(unsigned long long)(a / 1000), (unsigned long long)(b / 1000));
+		uint64_t aMax, bMax;
+		uint64_t a = gpuTimeMin(recManyDraws, &w, 9, &aMax);
+		uint64_t b = gpuTimeMin(recManyDrawsBaseInstance, &w, 9, &bMax);
+		say("1000 draws one by one, %s: gpu %llu us (up to %llu), with first instance 1 %llu us (up to %llu)\n",
+			vsNames[v], (unsigned long long)(a / 1000), (unsigned long long)(aMax / 1000), (unsigned long long)(b / 1000),
+			(unsigned long long)(bMax / 1000));
 	}
 	s_vs = &s_rectVs;
 	bindDraw(&s_whiteFs, false, false);
-	uint64_t many = gpuTime(recManyDraws, &w, NULL);
-	uint64_t manyBase = gpuTime(recManyDrawsBaseInstance, &w, NULL);
-	uint64_t multi = gpuTime(recMultiDraw, &w, NULL);
-	say("1000 draws one by one: cpu %llu us to record, gpu %llu us\n", (unsigned long long)(recMany / 1000),
-		(unsigned long long)(many / 1000));
-	say("1000 draws one by one with first instance 1: gpu %llu us\n", (unsigned long long)(manyBase / 1000));
-	say("1000 draws in one multi-draw: cpu %llu us to record, gpu %llu us\n", (unsigned long long)(recMulti / 1000),
-		(unsigned long long)(multi / 1000));
+	uint64_t manyMax, manyBaseMax, multiMax;
+	uint64_t many = gpuTimeMin(recManyDraws, &w, 9, &manyMax);
+	uint64_t manyBase = gpuTimeMin(recManyDrawsBaseInstance, &w, 9, &manyBaseMax);
+	uint64_t multi = gpuTimeMin(recMultiDraw, &w, 9, &multiMax);
+	say("1000 draws one by one: cpu %llu us to record, gpu %llu us (up to %llu)\n", (unsigned long long)(recMany / 1000),
+		(unsigned long long)(many / 1000), (unsigned long long)(manyMax / 1000));
+	say("1000 draws one by one with first instance 1: gpu %llu us (up to %llu)\n", (unsigned long long)(manyBase / 1000),
+		(unsigned long long)(manyBaseMax / 1000));
+	say("1000 draws in one multi-draw: cpu %llu us to record, gpu %llu us (up to %llu)\n",
+		(unsigned long long)(recMulti / 1000), (unsigned long long)(multi / 1000), (unsigned long long)(multiMax / 1000));
+	say("gpu clock after the draws: %u MHz\n", gpuMHz());
 }
 
 int main(int argc, char** argv)
@@ -473,6 +511,7 @@ int main(int argc, char** argv)
 		free(texels);
 	}
 
+	say("gpu clock at start: %u MHz (0: not readable)\n", gpuMHz());
 	benchRecording();
 	benchClears(&compressed, &plain);
 	benchShading(&compressed, &texture);
