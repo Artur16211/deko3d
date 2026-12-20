@@ -859,3 +859,5 @@ engine _3D 0xB197;
 0xD26 MmeDepthRenderTargetIova;
 0xD27 MmeStencilCullCriteria;
 0xD28 MmeConservativeRasterDilateEnabled;
+// Nonzero when the bound vertex program reads no draw parameters: the draw macros skip updating them
+0xD29 MmeVertexNoDrawParams;

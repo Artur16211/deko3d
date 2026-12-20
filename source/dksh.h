@@ -79,7 +79,10 @@ struct DkshProgramHeader
 			uint32_t num_barriers;
 		} comp;
 	};
-	uint32_t reserved;
+	uint32_t reserved; // DkshProgramFlag_* (0 in older modules)
 };
+
+// A vertex program that reads none of gl_BaseVertex, gl_BaseInstance and gl_DrawID: its draws need not update them
+#define DkshProgramFlag_NoDrawParameters (1u << 0)
 
 static_assert(sizeof(DkshProgramHeader)==64, "Wrong size for DkshProgramHeader");

@@ -342,6 +342,13 @@ static void recManyDraws(void* p)
 		dkCmdBufDraw(s_cmdbuf, DkPrimitive_Triangles, 3, 1, 0, 0);
 }
 
+static void recManyDrawsBaseInstance(void* p)
+{
+	Work* w = p;
+	for (int i = 0; i < w->count; i ++)
+		dkCmdBufDraw(s_cmdbuf, DkPrimitive_Triangles, 3, 1, 0, 1);
+}
+
 static void recMultiDraw(void* p)
 {
 	Work* w = p;
@@ -374,9 +381,11 @@ static void benchDraws(Image* target)
 	submit();
 
 	uint64_t many = gpuTime(recManyDraws, &w, NULL);
+	uint64_t manyBase = gpuTime(recManyDrawsBaseInstance, &w, NULL);
 	uint64_t multi = gpuTime(recMultiDraw, &w, NULL);
 	say("1000 draws one by one: cpu %llu us to record, gpu %llu us\n", (unsigned long long)(recMany / 1000),
 		(unsigned long long)(many / 1000));
+	say("1000 draws one by one with first instance 1: gpu %llu us\n", (unsigned long long)(manyBase / 1000));
 	say("1000 draws in one multi-draw: cpu %llu us to record, gpu %llu us\n", (unsigned long long)(recMulti / 1000),
 		(unsigned long long)(multi / 1000));
 }

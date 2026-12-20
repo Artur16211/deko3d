@@ -96,7 +96,7 @@ void dkCmdBufBindShaders(DkCmdBuf obj, uint32_t stageMask, DkShader const* const
 				sizeReq += 1 + (hdr.geom.has_table_490 ? 9 : 0);
 				break;
 			case DkStage_Vertex:
-				sizeReq += hdr.vert.alt_num_gprs ? 5 : 1;
+				sizeReq += (hdr.vert.alt_num_gprs ? 5 : 1) + 1;
 				break;
 			case DkStage_Fragment:
 				sizeReq += 9 + (hdr.frag.has_table_3d1 ? 5 : 0);
@@ -110,6 +110,7 @@ void dkCmdBufBindShaders(DkCmdBuf obj, uint32_t stageMask, DkShader const* const
 				w << Macro(BindProgram, 0, shader->m_id, hdr.vert.alt_entrypoint, hdr.vert.alt_num_gprs);
 			else
 				w << CmdInline(3D, SetProgram::Config{0}, 0); // disable VertexA
+			w << CmdInline(3D, MmeVertexNoDrawParams{}, (hdr.reserved & DkshProgramFlag_NoDrawParameters) ? 1 : 0);
 		}
 
 		w << Macro(BindProgram, 1+unsigned(shader->m_stage),

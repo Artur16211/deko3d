@@ -14,8 +14,12 @@ Draw::
 	*bnz r7 .cancelExit # Early exit if instance count is zero
 	DrawBaseInstance'0 to addr; fetch r5 # Fetch base instance
 .cancelExit
-	bz r5 .drawLoop # skip constbuf update if base instance is 0
 	r5 to mem # (Unconditional write to DrawBaseInstance even if it's 0)
+	ldi MmeVertexNoDrawParams to r3 # The bound vertex program reads no draw parameters?
+	neg r3 to r3
+	bic r5 r3 to r5 # Then treat the base instance as 0 for the constbuf
+	bz r5 .drawLoop # skip constbuf update if base instance is 0
+	nop
 
 	# Update gl_BaseInstance (c[0x0][0x004] in the deko3d driver constbuf)
 	# It is assumed that the caller of this macro used SelectDriverConstbuf
@@ -65,7 +69,11 @@ DrawIndexed::
 	r4 to mem # Update DrawBaseInstance
 	VertexIdBase'0 to addr
 	r3 to mem # Update VertexIdBase
+	ldi MmeVertexNoDrawParams to r2 # The bound vertex program reads no draw parameters?
+	neg r2 to r2
 	orr r3 r4 to r5
+	bic r5 r2 to r5 # Then treat both as zero for the constbuf
+	1 to r2
 	bz r5 .drawLoop # Skip constbuf update if vertex offset and first instance are both zero
 	LoadConstbufOffset'1 to addr
 
@@ -91,13 +99,16 @@ DrawIndexed::
 	bnz r7 .drawLoop
 	ei VertexBeginGlInstanceNext_Shift:r1 0:r2 2 to r1 # i.e. r1 |= 1<<VertexBeginGlInstanceNext_Shift (and clear InstanceCont)
 
-	# We're done; now reset gl_BaseVertex and gl_BaseInstance back to 0 if needed
-	*bnz r5 .resetBaseVertexBaseInstance
+	# We're done; now reset gl_BaseVertex and gl_BaseInstance back to 0 if needed (r5 is zero when the constbuf was
+	# not updated, which also happens with a nonzero vertex offset when the vertex program reads no draw parameters,
+	# so the registers below are reset in any case)
+	bz r5 .resetRegisters
+	nop
 	LoadConstbufOffset'1 to addr
-.resetBaseVertexBaseInstance
 	0x000 to mem
 	0 to mem
 	0 to mem
+.resetRegisters
 	*DrawBaseVertex'0 to addr'mem # just in case reset this
 	VertexIdBase'0 to addr'mem    # and this too
 
@@ -121,11 +132,14 @@ DrawIndirectCount::
 	fetch r6 # Fetch vertex count
 	fetch r7 # Fetch instance count
 	DrawArraysFirst'0 to addr; fetch mem # Fetch first vertex
+	ldi MmeVertexNoDrawParams to r2
+	bnz r2 .noDrawParams # The bound vertex program reads no draw parameters: skip the constbuf update
 	fetch r2 # Fetch first instance
-	DrawBaseInstance'0 to addr
-	r2 to mem
 	LoadConstbufOffset'1 to addr # Update gl_BaseInstance (c[0x0][0x004] in the deko3d driver constbuf)
 	0x004 to mem
+	r2 to mem
+.noDrawParams
+	DrawBaseInstance'0 to addr
 	r2 to mem
 	1 to r2 # r2 = 1 (needed for later)
 	bz r7 .skipExtra # Draw nothing if the instance count is zero
@@ -187,6 +201,8 @@ DrawIndexedIndirectCount::
 	fetch r6 # Fetch index count
 	fetch r7 # Fetch instance count
 	DrawElementsFirst'0 to addr; fetch mem # Fetch first index
+	ldi MmeVertexNoDrawParams to r2
+	bnz r2 .noDrawParams # The bound vertex program reads no draw parameters: skip the constbuf updates
 	fetch r2 # Fetch vertex offset
 	VertexIdBase'0 to addr
 	r2 to mem
@@ -199,7 +215,16 @@ DrawIndexedIndirectCount::
 	r2 to mem # DrawBaseInstance
 	LoadConstbufOffset'1 to addr # Update gl_BaseInstance (c[0x0][0x004] in the deko3d driver constbuf)
 	0x004 to mem
+	b .drawParamsDone
 	r2 to mem
+.noDrawParams
+	VertexIdBase'0 to addr
+	r2 to mem
+	DrawBaseVertex'1 to addr
+	r2 to mem # DrawBaseVertex
+	fetch r2 # Fetch first instance
+	r2 to mem # DrawBaseInstance
+.drawParamsDone
 	1 to r2 # r2 = 1 (needed for later)
 	bz r7 .skipExtra # Draw nothing if the instance count is zero
 	ei VertexBeginGlInstanceNext_Shift:r1 0:r0 2 to r1 # First instance: clear InstanceNext and InstanceCont

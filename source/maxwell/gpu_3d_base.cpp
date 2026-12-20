@@ -189,6 +189,7 @@ void Queue::setup3DEngine()
 	w << CmdInline(3D, SetConservativeRasterEnable{}, 0);
 	w << Macro(WriteHardwareReg, 0x00418800, 0x00000000, 0x01800000);
 	w << CmdInline(3D, MmeConservativeRasterDilateEnabled{}, 0);
+	w << CmdInline(3D, MmeVertexNoDrawParams{}, 0);
 	w << CmdInline(3D, Unknown0bb{}, 0);
 
 	w << CmdInline(3D, SetMultisampleRasterEnable{}, 0);
