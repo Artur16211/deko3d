@@ -2,7 +2,7 @@
 # of clears (fast clear values or not), fill rate, ALU and texture throughput, Zcull with and without saved data, and
 # many draws against one multi-draw. GPU times come from timestamp reports, CPU times from the system tick. Linked
 # against this tree's lib/libdeko3d.a (the release library, as programs ship); the shaders are compiled with
-# devkitPro's uam (UAM= picks another one, to compare compilers). It writes its lines to
+# devkitPro's uam (UAM= picks another one, to compare compilers; UAM_DI= the one for the --dual-issue variants). It writes its lines to
 # sdmc:/switch/deko3d_test/<name of the NRO>.txt and shows them until + is pressed. Run it on the console.
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
@@ -14,6 +14,10 @@ BUILD   := build
 UAM     ?= $(DEVKITPRO)/tools/bin/uam
 # rect.vert is also built with this one (rect.vert.ref.dksh), to compare the draw rate of both compilers' code
 UAM_REF ?= $(DEVKITPRO)/tools/bin/uam
+# a uam that knows --dual-issue (the experimental option) for the dual issue variants of the throughput
+# shaders; without one they are built like the others
+UAM_DI  ?=
+DI_SHADERS := alu.frag tex.frag
 ARCH    := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS  := $(ARCH) -g -O2 -Wall -Wextra -Werror -std=gnu11 -D__SWITCH__ -I$(TOP)/include -I$(LIBNX)/include -I$(BUILD)
 LDFLAGS := $(ARCH) -specs=$(LIBNX)/switch.specs -g
@@ -22,7 +26,7 @@ LIBS    := -L$(TOP)/lib -ldeko3d -L$(LIBNX)/lib -lnx -lm
 CFILES  := $(sort $(wildcard source/*.c))
 OFILES  := $(patsubst source/%.c,$(BUILD)/%.o,$(CFILES))
 SHADERS := $(sort $(wildcard shaders/*))
-DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS)) $(BUILD)/rect.vert.ref.dksh
+DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS)) $(BUILD)/rect.vert.ref.dksh $(patsubst %,$(BUILD)/%.di.dksh,$(DI_SHADERS))
 stage    = $(patsubst .%,%,$(suffix $(1)))
 
 .DEFAULT_GOAL := all
@@ -41,6 +45,10 @@ $(BUILD)/rect.vert.ref.dksh: shaders/rect.vert
 $(BUILD)/%.dksh: shaders/%
 	@mkdir -p $(BUILD)
 	$(UAM) -s $(call stage,$<) -o $@ $<
+
+$(BUILD)/%.di.dksh: shaders/%
+	@mkdir -p $(BUILD)
+	$(if $(UAM_DI),$(UAM_DI) --dual-issue,$(UAM)) -s $(call stage,$<) -o $@ $<
 
 # shaders.h names each DKSH as <file name with dots as underscores>_dksh, e.g. rect_vert_dksh
 $(BUILD)/shaders.o $(BUILD)/shaders.h: $(DKSH)

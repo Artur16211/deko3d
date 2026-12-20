@@ -22,6 +22,7 @@
 #define DESC_OFF 0x103000u   // image and sampler descriptors
 #define INDIRECT_OFF 0x110000u
 #define ZCULL_OFF 0x200000u
+#define READBACK_OFF 0x300000u // two 256x256 rgba8 copies
 
 static FILE* s_results;
 static char s_lines[64][128];
@@ -158,7 +159,7 @@ static void makeImage(Image* t, DkImageFormat format, uint32_t w, uint32_t h, ui
 	dkImageViewDefaults(&t->view, &t->image);
 }
 
-static DkShader s_rectVs, s_whiteFs, s_aluFs, s_texFs, s_rectRefVs, s_rectNoFlagVs;
+static DkShader s_rectVs, s_whiteFs, s_aluFs, s_texFs, s_rectRefVs, s_rectNoFlagVs, s_aluDiFs, s_texDiFs;
 
 static DkShader const* s_vs = &s_rectVs;
 
@@ -300,13 +301,17 @@ static void benchShading(Image* target, Image* texture)
 	uint64_t ns = gpuTime(recRects, &w, NULL);
 	say("gpu fill (white, 100 full screen rects): %.2f Gpixel/s\n", pixels * w.count / (double)ns);
 
-	// ALU: 4 * 2 * n multiply-adds a pixel, 2 flops each
-	bindDraw(&s_aluFs, false, false);
+	// ALU: 4 * 2 * n multiply-adds a pixel, 2 flops each; default code, then dual issue code
 	const int n = 64;
-	setParams(0.001f, 0.999f, 0.001f, 1.0001f, n);
-	w.count = 10;
-	ns = gpuTime(recRects, &w, NULL);
-	say("gpu alu (%d fma a pixel, 10 rects): %.1f GFLOPS\n", 4 * 2 * n, pixels * w.count * 4 * 2 * n * 2 / (double)ns);
+	for (int v = 0; v < 2; v ++)
+	{
+		bindDraw(v ? &s_aluDiFs : &s_aluFs, false, false);
+		setParams(0.001f, 0.999f, 0.001f, 1.0001f, n);
+		w.count = 10;
+		ns = gpuTimeMin(recRects, &w, 5, NULL);
+		say("gpu alu%s (%d fma a pixel, 10 rects): %.1f GFLOPS\n", v ? " dual issue" : "", 4 * 2 * n,
+			pixels * w.count * 4 * 2 * n * 2 / (double)ns);
+	}
 
 	// texture: n dependent fetches a pixel
 	DkImageDescriptor* img = (DkImageDescriptor*)(s_cpu + DESC_OFF);
@@ -319,15 +324,54 @@ static void benchShading(Image* target, Image* texture)
 	dkCmdBufBindImageDescriptorSet(s_cmdbuf, s_gpu + DESC_OFF, 1);
 	dkCmdBufBindSamplerDescriptorSet(s_cmdbuf, s_gpu + DESC_OFF + 0x100, 1);
 	dkCmdBufBarrier(s_cmdbuf, DkBarrier_None, DkInvalidateFlags_Descriptors);
-	bindDraw(&s_texFs, false, false);
 	DkResHandle handle = dkMakeTextureHandle(0, 0);
-	dkCmdBufBindTextures(s_cmdbuf, DkStage_Fragment, 0, &handle, 1);
 	const int fetches = 16;
-	setParams(1.0f / 256, 0.5f, 1.0001f, 0.01f, fetches);
-	w.count = 10;
-	ns = gpuTime(recRects, &w, NULL);
-	say("gpu texture (%d dependent bilinear fetches a pixel, 10 rects): %.2f Gtexel/s\n", fetches,
-		pixels * w.count * fetches / (double)ns);
+	for (int v = 0; v < 2; v ++)
+	{
+		bindDraw(v ? &s_texDiFs : &s_texFs, false, false);
+		dkCmdBufBindTextures(s_cmdbuf, DkStage_Fragment, 0, &handle, 1);
+		setParams(1.0f / 256, 0.5f, 1.0001f, 0.01f, fetches);
+		w.count = 10;
+		ns = gpuTimeMin(recRects, &w, 5, NULL);
+		say("gpu texture%s (%d dependent bilinear fetches a pixel, 10 rects): %.2f Gtexel/s\n", v ? " dual issue" : "",
+			fetches, pixels * w.count * fetches / (double)ns);
+	}
+}
+
+// Renders one rect with each shader into the uncompressed target and compares a 256x256 corner byte for byte
+static void compareVariants(Image* plain, DkShader const* a, DkShader const* b, bool textured, const char* name)
+{
+	DkImageView const* targets[] = { &plain->view };
+	DkImageRect corner = { 0, 0, 0, 256, 256, 1 };
+	for (int v = 0; v < 2; v ++)
+	{
+		dkCmdBufBindRenderTargets(s_cmdbuf, targets, 1, NULL);
+		bindDraw(v ? b : a, false, false);
+		if (textured)
+		{
+			DkResHandle handle = dkMakeTextureHandle(0, 0);
+			dkCmdBufBindTextures(s_cmdbuf, DkStage_Fragment, 0, &handle, 1);
+			setParams(1.0f / 256, 0.5f, 1.0001f, 0.01f, 16);
+		}
+		else
+			setParams(0.001f, 0.999f, 0.001f, 1.0001f, 64);
+		rect(-1, -1, 1, 1, 0.5f);
+		dkCmdBufBarrier(s_cmdbuf, DkBarrier_Fragments, DkInvalidateFlags_Image);
+		DkCopyBuf dst = { s_gpu + READBACK_OFF + v * 0x40000, 0, 0 };
+		dkCmdBufCopyImageToBuffer(s_cmdbuf, &plain->view, &corner, &dst, 0);
+		submit();
+	}
+	const uint32_t* pa = (const uint32_t*)(s_cpu + READBACK_OFF);
+	const uint32_t* pb = (const uint32_t*)(s_cpu + READBACK_OFF + 0x40000);
+	uint32_t diff = 0, first = 0;
+	for (uint32_t i = 0; i < 256 * 256; i ++)
+		if (pa[i] != pb[i] && !diff++)
+			first = i;
+	if (diff)
+		say("SAME IMAGE? %s: NO, %u of 65536 pixels differ (first at %u: 0x%08x vs 0x%08x)\n", name, diff, first,
+			pa[first], pb[first]);
+	else
+		say("same image %s: yes\n", name);
 }
 
 static void recOccluded(void* p)
@@ -495,6 +539,8 @@ int main(int argc, char** argv)
 		((uint32_t*)(copy + programsOff))[15] &= ~1u;
 		s_rectNoFlagVs = loadShader(copy, rect_vert_dksh_size);
 	}
+	s_aluDiFs = loadShader(alu_frag_di_dksh, alu_frag_di_dksh_size);
+	s_texDiFs = loadShader(tex_frag_di_dksh, tex_frag_di_dksh_size);
 
 	Image compressed, plain, depthA, depthB, texture;
 	makeImage(&compressed, DkImageFormat_RGBA8_Unorm, WIDTH, HEIGHT, DkImageFlags_UsageRender | DkImageFlags_HwCompression);
@@ -515,6 +561,8 @@ int main(int argc, char** argv)
 	benchRecording();
 	benchClears(&compressed, &plain);
 	benchShading(&compressed, &texture);
+	compareVariants(&plain, &s_aluFs, &s_aluDiFs, false, "alu default vs dual issue");
+	compareVariants(&plain, &s_texFs, &s_texDiFs, true, "texture default vs dual issue");
 	benchZcull(&compressed, &depthA, &depthB);
 	benchDraws(&compressed);
 	say("done\n");
