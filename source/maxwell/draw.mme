@@ -14,12 +14,13 @@ Draw::
 	*bnz r7 .cancelExit # Early exit if instance count is zero
 	DrawBaseInstance'0 to addr; fetch r5 # Fetch base instance
 .cancelExit
-	r5 to mem # (Unconditional write to DrawBaseInstance even if it's 0)
-	ldi MmeVertexNoDrawParams to r3 # The bound vertex program reads no draw parameters?
-	neg r3 to r3
-	bic r5 r3 to r5 # Then treat the base instance as 0 for the constbuf
 	bz r5 .drawLoop # skip constbuf update if base instance is 0
-	nop
+	r5 to mem # (Unconditional write to DrawBaseInstance even if it's 0)
+	r5 to r4
+	ldi MmeVertexNoDrawParams to r3 # The bound vertex program reads no draw parameters?
+	bnz r3 .drawLoop # Then skip the constbuf update, and with r5 = 0 the reset below
+	0 to r5
+	r4 to r5
 
 	# Update gl_BaseInstance (c[0x0][0x004] in the deko3d driver constbuf)
 	# It is assumed that the caller of this macro used SelectDriverConstbuf
@@ -69,13 +70,14 @@ DrawIndexed::
 	r4 to mem # Update DrawBaseInstance
 	VertexIdBase'0 to addr
 	r3 to mem # Update VertexIdBase
-	ldi MmeVertexNoDrawParams to r2 # The bound vertex program reads no draw parameters?
-	neg r2 to r2
 	orr r3 r4 to r5
-	bic r5 r2 to r5 # Then treat both as zero for the constbuf
-	1 to r2
 	bz r5 .drawLoop # Skip constbuf update if vertex offset and first instance are both zero
 	LoadConstbufOffset'1 to addr
+
+	# The bound vertex program reads no draw parameters? Then skip the constbuf update
+	ldi MmeVertexNoDrawParams to r2
+	bnz r2 .drawLoop
+	1 to r2 # (back to 1 in both cases)
 
 	# Update gl_BaseVertex and gl_BaseInstance in the deko3d driver constbuf
 	# It is assumed that the caller of this macro used SelectDriverConstbuf
@@ -99,12 +101,14 @@ DrawIndexed::
 	bnz r7 .drawLoop
 	ei VertexBeginGlInstanceNext_Shift:r1 0:r2 2 to r1 # i.e. r1 |= 1<<VertexBeginGlInstanceNext_Shift (and clear InstanceCont)
 
-	# We're done; now reset gl_BaseVertex and gl_BaseInstance back to 0 if needed (r5 is zero when the constbuf was
-	# not updated, which also happens with a nonzero vertex offset when the vertex program reads no draw parameters,
-	# so the registers below are reset in any case)
-	bz r5 .resetRegisters
-	nop
+	# We're done; now reset gl_BaseVertex and gl_BaseInstance back to 0 if needed (only the registers when the
+	# constbuf update was skipped for a vertex program that reads no draw parameters)
+	*bnz r5 .resetBaseVertexBaseInstance
 	LoadConstbufOffset'1 to addr
+.resetBaseVertexBaseInstance
+	ldi MmeVertexNoDrawParams to r3
+	bnz r3 .resetRegisters
+	nop
 	0x000 to mem
 	0 to mem
 	0 to mem
