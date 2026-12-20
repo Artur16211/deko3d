@@ -24,7 +24,12 @@ SHADERS := $(sort $(wildcard shaders/*))
 DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS))
 stage    = $(patsubst .%,%,$(suffix $(1)))
 
-.PHONY: all clean
+.PHONY: all clean FORCE
+
+# The library is always brought up to date first (its own make decides what to rebuild), so the NRO never links an
+# old one
+$(TOP)/lib/libdeko3dd.a: FORCE
+	@$(MAKE) --no-print-directory -C $(TOP) lib/libdeko3dd.a
 all: deko3d_test.nro
 
 $(BUILD)/%.dksh: shaders/%

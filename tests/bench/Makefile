@@ -25,7 +25,12 @@ SHADERS := $(sort $(wildcard shaders/*))
 DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS)) $(BUILD)/rect.vert.ref.dksh
 stage    = $(patsubst .%,%,$(suffix $(1)))
 
-.PHONY: all clean
+.PHONY: all clean FORCE
+
+# The library is always brought up to date first (its own make decides what to rebuild), so the NRO never links an
+# old one
+$(TOP)/lib/libdeko3d.a: FORCE
+	@$(MAKE) --no-print-directory -C $(TOP) lib/libdeko3d.a
 all: deko3d_bench.nro
 
 $(BUILD)/rect.vert.ref.dksh: shaders/rect.vert

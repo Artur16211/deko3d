@@ -134,14 +134,19 @@ release:
 debug:
 	@[ -d $@ ] || mkdir -p $@
 
-lib/libdeko3d.a : lib release $(SOURCES) $(INCLUDES)
+# The libraries always go through their own make, which decides from each file (and the dependency files) what to
+# rebuild: a directory's time does not change when a file in it is edited in place, so it cannot tell
+.PHONY: FORCE
+FORCE:
+
+lib/libdeko3d.a : lib release FORCE
 	@$(MAKE) BUILD=release OUTPUT=$(CURDIR)/$@ \
 	BUILD_CFLAGS="-DNDEBUG=1 -O2 $(EXTRAOPT)" \
 	DEPSDIR=$(CURDIR)/release \
 	--no-print-directory -C release \
 	-f $(CURDIR)/Makefile
 
-lib/libdeko3dd.a : lib debug $(SOURCES) $(INCLUDES)
+lib/libdeko3dd.a : lib debug FORCE
 	@$(MAKE) BUILD=debug OUTPUT=$(CURDIR)/$@ \
 	BUILD_CFLAGS="-DDEBUG=1 -O2" \
 	DEPSDIR=$(CURDIR)/debug \
