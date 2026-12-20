@@ -24,6 +24,7 @@ SHADERS := $(sort $(wildcard shaders/*))
 DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS))
 stage    = $(patsubst .%,%,$(suffix $(1)))
 
+.DEFAULT_GOAL := all
 .PHONY: all clean FORCE
 
 # The library is always brought up to date first (its own make decides what to rebuild), so the NRO never links an
