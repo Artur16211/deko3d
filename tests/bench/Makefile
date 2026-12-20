@@ -12,6 +12,8 @@ include $(DEVKITPRO)/libnx/switch_rules
 TOP     := $(abspath $(CURDIR)/../..)
 BUILD   := build
 UAM     ?= $(DEVKITPRO)/tools/bin/uam
+# rect.vert is also built with this one (rect.vert.ref.dksh), to compare the draw rate of both compilers' code
+UAM_REF ?= $(DEVKITPRO)/tools/bin/uam
 ARCH    := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS  := $(ARCH) -g -O2 -Wall -Wextra -Werror -std=gnu11 -D__SWITCH__ -I$(TOP)/include -I$(LIBNX)/include -I$(BUILD)
 LDFLAGS := $(ARCH) -specs=$(LIBNX)/switch.specs -g
@@ -20,11 +22,15 @@ LIBS    := -L$(TOP)/lib -ldeko3d -L$(LIBNX)/lib -lnx -lm
 CFILES  := $(sort $(wildcard source/*.c))
 OFILES  := $(patsubst source/%.c,$(BUILD)/%.o,$(CFILES))
 SHADERS := $(sort $(wildcard shaders/*))
-DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS))
+DKSH    := $(patsubst shaders/%,$(BUILD)/%.dksh,$(SHADERS)) $(BUILD)/rect.vert.ref.dksh
 stage    = $(patsubst .%,%,$(suffix $(1)))
 
 .PHONY: all clean
 all: deko3d_bench.nro
+
+$(BUILD)/rect.vert.ref.dksh: shaders/rect.vert
+	@mkdir -p $(BUILD)
+	$(UAM_REF) -s vert -o $@ $<
 
 $(BUILD)/%.dksh: shaders/%
 	@mkdir -p $(BUILD)

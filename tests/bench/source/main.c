@@ -125,11 +125,13 @@ static void makeImage(Image* t, DkImageFormat format, uint32_t w, uint32_t h, ui
 	dkImageViewDefaults(&t->view, &t->image);
 }
 
-static DkShader s_rectVs, s_whiteFs, s_aluFs, s_texFs;
+static DkShader s_rectVs, s_whiteFs, s_aluFs, s_texFs, s_rectRefVs, s_rectNoFlagVs;
+
+static DkShader const* s_vs = &s_rectVs;
 
 static void bindDraw(DkShader const* fs, bool depthTest, bool depthWrite)
 {
-	DkShader const* shaders[] = { &s_rectVs, fs };
+	DkShader const* shaders[] = { s_vs, fs };
 	dkCmdBufBindShaders(s_cmdbuf, DkStageFlag_GraphicsMask, shaders, 2);
 	dkCmdBufBindUniformBuffer(s_cmdbuf, DkStage_Vertex, 0, s_gpu + UBO_OFF, DK_UNIFORM_BUF_ALIGNMENT);
 	dkCmdBufBindUniformBuffer(s_cmdbuf, DkStage_Fragment, 0, s_gpu + PARAMS_OFF, DK_UNIFORM_BUF_ALIGNMENT);
@@ -380,6 +382,19 @@ static void benchDraws(Image* target)
 	uint64_t recMulti = armTicksToNs(armGetSystemTick() - t0);
 	submit();
 
+	static const char* const vsNames[] = { "rect.vert with the reference compiler", "rect.vert, no draw parameter flag" };
+	DkShader const* vsVariants[] = { &s_rectRefVs, &s_rectNoFlagVs };
+	for (int v = 0; v < 2; v ++)
+	{
+		s_vs = vsVariants[v];
+		bindDraw(&s_whiteFs, false, false);
+		uint64_t a = gpuTime(recManyDraws, &w, NULL);
+		uint64_t b = gpuTime(recManyDrawsBaseInstance, &w, NULL);
+		say("1000 draws one by one, %s: gpu %llu us, with first instance 1 %llu us\n", vsNames[v],
+			(unsigned long long)(a / 1000), (unsigned long long)(b / 1000));
+	}
+	s_vs = &s_rectVs;
+	bindDraw(&s_whiteFs, false, false);
 	uint64_t many = gpuTime(recManyDraws, &w, NULL);
 	uint64_t manyBase = gpuTime(recManyDrawsBaseInstance, &w, NULL);
 	uint64_t multi = gpuTime(recMultiDraw, &w, NULL);
@@ -433,6 +448,15 @@ int main(int argc, char** argv)
 	s_whiteFs = loadShader(white_frag_dksh, white_frag_dksh_size);
 	s_aluFs = loadShader(alu_frag_dksh, alu_frag_dksh_size);
 	s_texFs = loadShader(tex_frag_dksh, tex_frag_dksh_size);
+	s_rectRefVs = loadShader(rect_vert_ref_dksh, rect_vert_ref_dksh_size);
+	{
+		// the same rect.vert without the no draw parameters flag (program header word 15)
+		static uint8_t copy[0x1000] __attribute__((aligned(256)));
+		memcpy(copy, rect_vert_dksh, rect_vert_dksh_size);
+		uint32_t programsOff = ((uint32_t*)copy)[4];
+		((uint32_t*)(copy + programsOff))[15] &= ~1u;
+		s_rectNoFlagVs = loadShader(copy, rect_vert_dksh_size);
+	}
 
 	Image compressed, plain, depthA, depthB, texture;
 	makeImage(&compressed, DkImageFormat_RGBA8_Unorm, WIDTH, HEIGHT, DkImageFlags_UsageRender | DkImageFlags_HwCompression);
