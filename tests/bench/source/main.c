@@ -101,11 +101,12 @@ static uint64_t gpuTime(void (*record)(void*), void* arg, uint64_t* cpuNs)
 }
 
 // The GPU clock in MHz (0 if clkrst cannot be read): the GPU's own scaling changes short measurements
+static bool s_clkrstOpen;
 static uint32_t gpuMHz(void)
 {
 	static bool tried, ok;
 	if (!tried)
-		tried = true, ok = R_SUCCEEDED(clkrstInitialize());
+		tried = true, ok = s_clkrstOpen = R_SUCCEEDED(clkrstInitialize());
 	if (!ok)
 		return 0;
 	ClkrstSession session;
@@ -529,6 +530,10 @@ int main(int argc, char** argv)
 	dkMemBlockDestroy(s_code);
 	dkMemBlockDestroy(s_data);
 	dkDeviceDestroy(s_device);
+	// a homebrew program runs inside the launcher's process: a service left open outlives it, and each run would
+	// leave one more session in pcv until pcv runs out of them and aborts
+	if (s_clkrstOpen)
+		clkrstExit(), s_clkrstOpen = false;
 
 	consoleInit(NULL);
 	for (unsigned i = 0; i < s_numLines; i ++)
