@@ -137,12 +137,20 @@ void dkCmdBufBindDepthStencilState(DkCmdBuf obj, DkDepthStencilState const* stat
 	DK_ENTRYPOINT(obj);
 	DK_DEBUG_NON_NULL(state);
 	CmdBufWriter w{obj};
-	w.reserve(3);
+	w.reserve(4);
 
 	static_assert(sizeof(DkDepthStencilState) == 8, "Bad definition for DkDepthStencilState");
 
 	w << CmdList<1>{ MakeCmdHeader(IncreaseOnce, 2, Subchannel3D, MmeMacroBindDepthStencilState) };
 	w.addRawData(state, 8);
+
+	// Zcull rejects tiles whose fragments would all fail the depth test before the stencil unit sees them, so a
+	// stencil operation on depth fail (shadow or light volumes counting z-fail) would never run. While such an
+	// operation is bound, Zcull culling is off (register 0x65A: bit 0 depth culling, bit 4 stencil culling);
+	// otherwise both are on, as set at queue start.
+	const bool zfailWrites = state->stencilTestEnable && state->depthTestEnable &&
+		(state->stencilFrontDepthFailOp != DkStencilOp_Keep || state->stencilBackDepthFailOp != DkStencilOp_Keep);
+	w << CmdInline(3D, ZcullUnknown65a{}, zfailWrites ? 0x00 : 0x11);
 }
 
 void dkCmdBufSetDepthBias(DkCmdBuf obj, float constantFactor, float clamp, float slopeFactor)
