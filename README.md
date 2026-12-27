@@ -2,6 +2,13 @@
 
 > This fork is meant to be used together with the other two: [deko3d](https://github.com/Artur16211/deko3d), [uam](https://github.com/Artur16211/uam) and [libnx](https://github.com/Artur16211/libnx) rely on each other's fixes.
 
+## Changes from upstream deko3d
+
+Checked on hardware by `tests/suite` (deko3d_test).
+
+**Added:** hardware compression and fast clears (ZBC), Zcull save/restore, CPU texel writes, image clears and buffer fills, multi-draw indirect with GPU count, transform feedback, render enable, `dkCmdBufDrawTexture`, colour reduction, per command buffer coordinate modes, sparse memory blocks, swapchain active image count, draw parameter skip for programs that read none.
+
+
 ![deko3d logo](res/logo-300w.png)
 
 deko3d is a brand new homebrew low level 3D graphics API targetting the Nvidia Tegra X1 processor found inside the Nintendo Switch. It provides the following features:
