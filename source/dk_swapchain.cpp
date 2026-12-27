@@ -124,22 +124,15 @@ DkResult Swapchain::setNumActiveImages(uint32_t numActive)
 	if (numActive > m_numActive)
 		return configureBuffers(m_numActive, numActive); // give the queue the images it lacks
 
-	// Take the buffers of the slots past numActive out of the queue (SET_PREALLOCATED_BUFFER without a buffer), so
+	// Take the buffers of the slots past numActive out of the window (SET_PREALLOCATED_BUFFER without a buffer), so
 	// it only hands out the first numActive. Disconnecting and connecting again instead leaves a queue that refuses
 	// to dequeue, and SET_BUFFER_COUNT does not stop it from using slots that have buffers.
 	for (uint32_t i = numActive; i < m_numActive; i ++)
 	{
-		mutexLock(&m_nwin->mutex);
-		Result rc = bqSetPreallocatedBuffer(&m_nwin->bq, i, nullptr);
-		if (R_SUCCEEDED(rc))
-		{
-			m_nwin->slots_configured &= ~(1UL << i);
-			m_nwin->slots_requested &= ~(1UL << i);
-		}
-		mutexUnlock(&m_nwin->mutex);
+		Result rc = nwindowUnconfigureBuffer(m_nwin, i);
 		if (R_FAILED(rc))
 		{
-			DK_WARNING("SET_PREALLOCATED_BUFFER(%u, none): 0x%x", i, rc);
+			DK_WARNING("nwindowUnconfigureBuffer(%u): 0x%x", i, rc);
 			return DkResult_Fail;
 		}
 	}
@@ -149,7 +142,23 @@ DkResult Swapchain::setNumActiveImages(uint32_t numActive)
 
 Swapchain::~Swapchain()
 {
-	if (m_nwin)
+	if (!m_nwin)
+		return;
+
+	// Take the swapchain's buffers out of the window and stay connected (libnx nwindowUnconfigureBuffer, which also
+	// leaves the window's dimensions and format unset once the last one is gone): after a disconnect, a window
+	// configured again (another swapchain, a libnx framebuffer) has a queue that refuses to dequeue.
+	bool ok = m_nwin->cur_slot < 0 || R_SUCCEEDED(nwindowCancelBuffer(m_nwin, m_nwin->cur_slot, nullptr));
+	for (uint32_t i = 0; ok && i < m_numActive; i ++)
+	{
+		Result rc = nwindowUnconfigureBuffer(m_nwin, i);
+		if (R_FAILED(rc))
+		{
+			DK_WARNING("nwindowUnconfigureBuffer(%u): 0x%x", i, rc);
+			ok = false;
+		}
+	}
+	if (!ok)
 		nwindowReleaseBuffers(m_nwin);
 }
 

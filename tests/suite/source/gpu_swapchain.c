@@ -76,7 +76,26 @@ CHECK(gpu_swapchain_active_images)
 	report("swapchain_step_3_presenting_3_again", true, NULL);
 	uint32_t three = presentFrames(g, swapchain, views, 0.3f);
 	dkSwapchainDestroy(swapchain);
+
+	// The window after a swapchain: another swapchain on it presents, then a libnx framebuffer dequeues from it
+	report("swapchain_step_4_second_swapchain", true, NULL);
+	dkSwapchainMakerDefaults(&swapchainMaker, g->device, nwindowGetDefault(), pImages, 2);
+	swapchain = dkSwapchainCreate(&swapchainMaker);
+	uint32_t again = presentFrames(g, swapchain, views, 0.4f);
+	dkSwapchainDestroy(swapchain);
 	dkMemBlockDestroy(mem);
+	report("swapchain_step_5_framebuffer_after", true, NULL);
+	Framebuffer fb;
+	Result fbCreate = framebufferCreate(&fb, nwindowGetDefault(), WIDTH, HEIGHT, PIXEL_FORMAT_RGB_565, 2);
+	Result fbDequeue = 1;
+	if (R_SUCCEEDED(fbCreate))
+	{
+		s32 slot;
+		fbDequeue = nwindowDequeueBuffer(nwindowGetDefault(), &slot, NULL);
+		if (R_SUCCEEDED(fbDequeue))
+			nwindowCancelBuffer(nwindowGetDefault(), slot, NULL);
+		framebufferClose(&fb);
+	}
 
 	part = active == 3 && active2 == 2;
 	report("swapchain_active_image_count", part, "%u active at first (wants 3), %u after setting 2", active, active2);
@@ -86,6 +105,13 @@ CHECK(gpu_swapchain_active_images)
 	ok &= part;
 	part = (three & ~7u) == 0 && (three & 4u) != 0;
 	report("swapchain_three_active_images_again", part, "slots acquired 0x%x (at first 0x%x)", three, all3);
+	ok &= part;
+	part = again != 0 && (again & ~3u) == 0;
+	report("swapchain_second_swapchain_after_destroy", part, "slots acquired 0x%x", again);
+	ok &= part;
+	part = R_SUCCEEDED(fbCreate) && R_SUCCEEDED(fbDequeue);
+	report("swapchain_then_libnx_framebuffer_dequeues", part, "framebufferCreate 0x%x, nwindowDequeueBuffer 0x%x",
+		fbCreate, fbDequeue);
 	ok &= part;
 	if (!ok)
 		snprintf(why, whySize, "a part failed");
