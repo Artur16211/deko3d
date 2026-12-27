@@ -335,8 +335,6 @@ int main(int argc, char** argv)
 	char summary[96];
 	snprintf(summary, sizeof(summary), "SUMMARY %u passed, %u failed\n", s_passed, s_failed);
 	say(summary);
-	if (s_results)
-		fclose(s_results), s_results = NULL;
 
 	if (s_hasGpu)
 	{
@@ -349,24 +347,9 @@ int main(int argc, char** argv)
 	if (!s_gpuFaulted)
 		dkDeviceDestroy(device);
 
-	// The summary and the failed lines stay on the screen until + is pressed
-	consoleInit(NULL);
-	printf("deko3d_test: %u passed, %u failed\n\n", s_passed, s_failed);
-	for (unsigned i = 0; i < s_numFailures; i ++)
-		printf("%s", s_failures[i]);
-	if (s_failed > s_numFailures)
-		printf("... and %u more\n", s_failed - s_numFailures);
-	printf("\nAll lines: sdmc:/switch/deko3d_test/<name of the NRO>.txt\nPress + to exit\n");
-	PadState pad;
-	padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-	padInitializeDefault(&pad);
-	while (appletMainLoop())
-	{
-		padUpdate(&pad);
-		if (padGetButtonsDown(&pad) & HidNpadButton_Plus)
-			break;
-		consoleUpdate(NULL);
-	}
-	consoleExit(NULL);
+	// No screen and no waiting: everything is in the results file; "done" marks a complete run
+	say("done\n");
+	if (s_results)
+		fclose(s_results), s_results = NULL;
 	return s_failed ? 1 : 0;
 }
