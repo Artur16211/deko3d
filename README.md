@@ -1,5 +1,7 @@
 # 凸 deko3d ( ͡° ͜ʖ ͡°)
 
+> This fork is meant to be used together with the other two: [deko3d](https://github.com/Artur16211/deko3d), [uam](https://github.com/Artur16211/uam) and [libnx](https://github.com/Artur16211/libnx) rely on each other's fixes.
+
 ![deko3d logo](res/logo-300w.png)
 
 deko3d is a brand new homebrew low level 3D graphics API targetting the Nvidia Tegra X1 processor found inside the Nintendo Switch. It provides the following features:
