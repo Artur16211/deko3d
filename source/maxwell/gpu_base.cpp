@@ -84,12 +84,17 @@ void dkCmdBufBarrier(DkCmdBuf obj, DkBarrier mode, uint32_t invalidateFlags)
 			w << CmdInline(3D, InvalidateTextureDataCacheNoWfi{}, 0);
 	}
 
-	if (invalidateFlags & DkInvalidateFlags_Shader)
+	if (invalidateFlags & (DkInvalidateFlags_Shader | DkInvalidateFlags_ShaderCode | DkInvalidateFlags_ShaderData))
 	{
+		// Shader data written by the GPU (storage buffers, uniform buffers filled by copies) only needs the data and
+		// constant caches dropped: the code cache stays, so the next draws do not fetch their programs again
 		using ISC = Engine3D::InvalidateShaderCaches;
-		w << CmdInline(3D, InvalidateShaderCaches{},
-			ISC::Instruction{} | ISC::GlobalData{} | ISC::Constant{}
-		);
+		uint32_t caches = 0;
+		if (invalidateFlags & (DkInvalidateFlags_Shader | DkInvalidateFlags_ShaderCode))
+			caches |= ISC::Instruction{};
+		if (invalidateFlags & (DkInvalidateFlags_Shader | DkInvalidateFlags_ShaderData))
+			caches |= ISC::GlobalData{} | ISC::Constant{};
+		w << CmdInline(3D, InvalidateShaderCaches{}, caches);
 	}
 
 	if (invalidateFlags & DkInvalidateFlags_Descriptors)

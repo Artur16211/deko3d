@@ -367,6 +367,8 @@ enum
 	DkInvalidateFlags_Descriptors = 1U << 2, // Invalidates the image/sampler descriptor cache
 	DkInvalidateFlags_Zcull       = 1U << 3, // Invalidates Zcull state
 	DkInvalidateFlags_L2Cache     = 1U << 4, // Invalidates the L2 cache
+	DkInvalidateFlags_ShaderCode  = 1U << 5, // Invalidates the shader code cache only
+	DkInvalidateFlags_ShaderData  = 1U << 6, // Invalidates the shader data/uniform caches, keeping the code cache
 };
 
 typedef enum DkImageType

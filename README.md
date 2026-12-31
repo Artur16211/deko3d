@@ -6,7 +6,7 @@
 
 Checked on hardware by `tests/suite` (deko3d_test).
 
-**Added:** hardware compression and fast clears (ZBC), Zcull save/restore, CPU texel writes, image clears and buffer fills, multi-draw indirect with GPU count, transform feedback, render enable, `dkCmdBufDrawTexture`, colour reduction, per command buffer coordinate modes, sparse memory blocks, swapchain active image count, draw parameter skip for programs that read none. Storage buffers must start at a multiple of 16 bytes (`DK_STORAGE_BUF_ALIGNMENT`, checked by the debug library), which uam relies on to read and write their vectors whole.
+**Added:** hardware compression and fast clears (ZBC), Zcull save/restore, CPU texel writes, image clears and buffer fills, multi-draw indirect with GPU count, transform feedback, render enable, `dkCmdBufDrawTexture`, colour reduction, per command buffer coordinate modes, sparse memory blocks, swapchain active image count, draw parameter skip for programs that read none, shader cache invalidation of data only or code only (`DkInvalidateFlags_ShaderData`, `DkInvalidateFlags_ShaderCode`). Storage buffers must start at a multiple of 16 bytes (`DK_STORAGE_BUF_ALIGNMENT`, checked by the debug library), which uam relies on to read and write their vectors whole.
 
 
 ![deko3d logo](res/logo-300w.png)

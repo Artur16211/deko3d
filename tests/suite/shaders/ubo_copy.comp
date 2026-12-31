@@ -1,0 +1,9 @@
+#version 460
+// Copies a uniform buffer's first vector to a storage buffer, at the index the dispatch's group says
+layout (local_size_x = 1) in;
+layout (std140, binding = 0) uniform In { vec4 v; };
+layout (std430, binding = 0) buffer Out { vec4 o[]; };
+void main()
+{
+	o[gl_WorkGroupID.x] = v;
+}
