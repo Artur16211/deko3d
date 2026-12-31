@@ -56,6 +56,8 @@ int32_t liveAllocations(void);
 
 // One more result line from inside a check (counted in the summary next to the checks' own lines).
 void report(const char* name, bool ok, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
+// One "INFO ..." line of the log (measurements that are not checks)
+void info(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 // The GPU checks share one queue (graphics and compute), one command buffer and one CPU-visible block: its first
 // GPU_CMD_SIZE bytes are the command buffer's memory, the rest, from GPU_SCRATCH, is the checks' own.

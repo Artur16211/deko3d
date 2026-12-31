@@ -285,6 +285,17 @@ static DkDevice makeDevice(void)
 	return dkDeviceCreate(&deviceMaker);
 }
 
+void info(const char* fmt, ...)
+{
+	char line[512] = "INFO ";
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(line + 5, sizeof(line) - 6, fmt, ap);
+	va_end(ap);
+	strcat(line, "\n");
+	say(line);
+}
+
 int main(int argc, char** argv)
 {
 	s_results = openResults(argc, argv, "deko3d_test");
