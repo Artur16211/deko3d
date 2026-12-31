@@ -1,0 +1,20 @@
+#version 460
+// Rounds of shared memory passed around the group: write, memoryBarrierShared() and barrier(), read a neighbour's
+// word; every value is exact, so any wrong ordering shows
+layout (local_size_x = 256) in;
+layout (std430, binding = 0) buffer Out { uint d[]; };
+shared uint s[256];
+void main()
+{
+	uint i = gl_LocalInvocationIndex;
+	uint v = i;
+	for (int r = 0; r < 200; r++) {
+		s[i] = v;
+		memoryBarrierShared();
+		barrier();
+		v = s[(i + 1u) & 255u] + 1u;
+		groupMemoryBarrier();
+		barrier();
+	}
+	d[gl_WorkGroupID.x * 256u + i] = v;
+}

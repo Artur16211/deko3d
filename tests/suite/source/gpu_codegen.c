@@ -3,6 +3,7 @@
 // against the sampler's level clamp. Build the shaders with the uam under test (make UAM=<path to uam>).
 #include <stdio.h>
 #include <string.h>
+#include <switch.h>
 
 #include "suite.h"
 #include "shaders.h"
@@ -172,4 +173,34 @@ CHECK(gpu_codegen_zero_gradients)
 	if (!ok)
 		snprintf(why, whySize, "a part failed");
 	return ok;
+}
+
+CHECK(gpu_codegen_shared_rounds)
+{
+	(void)device; (void)cmdbuf;
+	Gpu* g = gpu();
+	enum { Groups = 256, Rounds = 200 };
+	const uint32_t outOff = GPU_SCRATCH;
+	memset(g->cpu + outOff, 0, Groups*256*4);
+
+	DkShader const* shaders[] = { gpuShader(codegen_membar_comp_dksh, codegen_membar_comp_dksh_size) };
+	dkCmdBufBindShaders(g->cmdbuf, DkStageFlag_Compute, shaders, 1);
+	dkCmdBufBindStorageBuffer(g->cmdbuf, DkStage_Compute, 0, g->gpu + outOff, Groups*256*4);
+	for (int k = 0; k < 8; k ++)
+		dkCmdBufDispatchCompute(g->cmdbuf, Groups, 1, 1);
+	dkCmdBufBarrier(g->cmdbuf, DkBarrier_Full, 0);
+	const uint64_t t0 = armGetSystemTick();
+	gpuSubmit();
+	const uint64_t t = armGetSystemTick() - t0;
+	info("codegen_shared_rounds: 8 x %d groups of %d rounds: %.3f ms", Groups, Rounds, (double)armTicksToNs(t) / 1e6);
+
+	const uint32_t* d = (const uint32_t*)(g->cpu + outOff);
+	int bad = 0, first = -1;
+	for (int k = 0; k < Groups*256; k ++)
+		if (d[k] != (uint32_t)(((k & 255) + Rounds) & 255) + Rounds) { bad ++; if (first < 0) first = k; }
+	report("codegen_shared_rounds", bad == 0, "%d of %d wrong, first %d (%u)", bad, Groups*256, first,
+		first >= 0 ? d[first] : 0);
+	if (bad)
+		snprintf(why, whySize, "%d words wrong", bad);
+	return bad == 0;
 }
