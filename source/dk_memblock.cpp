@@ -264,6 +264,17 @@ DkResult dkMemBlockFlushCpuCache(DkMemBlock obj, uint32_t offset, uint32_t size)
 	return DkResult_Success;
 }
 
+DkResult dkMemBlockCleanCpuCache(DkMemBlock obj, uint32_t offset, uint32_t size)
+{
+	DK_ENTRYPOINT(obj);
+	DK_DEBUG_BAD_INPUT(offset >= obj->getSize() || size > obj->getSize() || offset + size > obj->getSize(), "memory range out of bounds");
+
+	if (obj->isCpuCached() && size)
+		armDCacheClean((uint8_t*)obj->getCpuAddr() + offset, size);
+
+	return DkResult_Success;
+}
+
 DkResult dkMemBlockMapPages(DkMemBlock obj, uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size)
 {
 	DK_ENTRYPOINT(obj);

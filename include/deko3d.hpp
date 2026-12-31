@@ -164,6 +164,7 @@ namespace dk
 		DkResult mapPages(uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size);
 		DkResult unmapPages(uint32_t offset, uint32_t size);
 		DkResult flushCpuCache(uint32_t offset, uint32_t size);
+		DkResult cleanCpuCache(uint32_t offset, uint32_t size);
 	};
 
 	struct Fence : public detail::Opaque<::DkFence>
@@ -650,6 +651,11 @@ namespace dk
 	inline DkResult MemBlock::flushCpuCache(uint32_t offset, uint32_t size)
 	{
 		return ::dkMemBlockFlushCpuCache(*this, offset, size);
+	}
+
+	inline DkResult MemBlock::cleanCpuCache(uint32_t offset, uint32_t size)
+	{
+		return ::dkMemBlockCleanCpuCache(*this, offset, size);
 	}
 
 	inline DkResult Fence::wait(int64_t timeout_ns)

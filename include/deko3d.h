@@ -1313,6 +1313,10 @@ uint32_t dkMemBlockGetSize(DkMemBlock obj);
 DkResult dkMemBlockMapPages(DkMemBlock obj, uint32_t offset, DkMemBlock mem, uint32_t memOffset, uint32_t size);
 DkResult dkMemBlockUnmapPages(DkMemBlock obj, uint32_t offset, uint32_t size);
 DkResult dkMemBlockFlushCpuCache(DkMemBlock obj, uint32_t offset, uint32_t size);
+// dkMemBlockCleanCpuCache writes the CPU cache's lines of a range back to memory and keeps them: enough for the GPU
+// to read what the CPU wrote, cheaper than dkMemBlockFlushCpuCache (which also drops the lines, as needed before the
+// CPU reads what the GPU wrote)
+DkResult dkMemBlockCleanCpuCache(DkMemBlock obj, uint32_t offset, uint32_t size);
 
 DkResult dkFenceWait(DkFence* obj, int64_t timeout_ns);
 void dkFenceImport(DkFence* obj, uint32_t id, uint32_t value);
