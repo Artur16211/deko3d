@@ -210,6 +210,7 @@ void dkCmdBufBindStorageBuffers(DkCmdBuf obj, DkStage stage, uint32_t firstId, D
 	DK_DEBUG_BAD_INPUT(stage < DkStage_Vertex || stage > DkStage_Compute, "invalid stage");
 	DK_DEBUG_NON_NULL_ARRAY(buffers, numBuffers);
 	DK_DEBUG_BAD_INPUT(!checkInRange(firstId, numBuffers, DK_NUM_STORAGE_BUFS));
+	DK_DEBUG_CHECK(checkBuffers(buffers, numBuffers, DK_STORAGE_BUF_ALIGNMENT, UINT32_MAX));
 	CmdBufWriter w{obj};
 
 	if (stage == DkStage_Compute)

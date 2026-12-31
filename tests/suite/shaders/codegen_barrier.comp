@@ -1,0 +1,16 @@
+#version 460
+// A read of shared memory before a barrier, used after it, next to a write other invocations make after the barrier:
+// the read must stay before the barrier
+layout (local_size_x = 256) in;
+layout (std430, binding = 0) buffer Out { float d[]; };
+shared float s[256];
+void main()
+{
+	uint i = gl_LocalInvocationIndex;
+	s[i] = float(i);
+	barrier();
+	float v = s[255u - i];
+	barrier();
+	d[gl_WorkGroupID.x * 256u + i] = v;
+	s[i] = -1.0;
+}

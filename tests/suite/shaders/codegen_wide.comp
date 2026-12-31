@@ -1,0 +1,15 @@
+#version 460
+// Vectors of storage buffers and shared memory read and written whole where their offsets allow it, and floats at odd
+// indices next to each other that must stay separate (an 8-byte access there would be misaligned)
+layout (local_size_x = 64) in;
+layout (std430, binding = 0) readonly buffer In { vec4 m[192]; float f[130]; };
+layout (std430, binding = 1) buffer Out { vec4 d[64]; float e[64]; };
+shared vec4 s[64];
+void main()
+{
+	uint i = gl_LocalInvocationIndex;
+	s[i] = m[i * 3u] + m[i * 3u + 1u];
+	barrier();
+	d[i] = s[i ^ 1u] * m[i * 3u + 2u];
+	e[i] = f[i * 2u + 1u] + f[i * 2u + 2u];
+}

@@ -150,6 +150,9 @@ DK_CONSTEXPR void dkDeviceMakerDefaults(DkDeviceMaker* maker)
 #define DK_NUM_IMAGE_BINDINGS 8
 #define DK_UNIFORM_BUF_ALIGNMENT 0x100
 #define DK_UNIFORM_BUF_MAX_SIZE 0x10000
+// Storage buffers start at a multiple of this: the shader compiler reads and writes their vectors whole (16 bytes at a
+// time) where their offsets in the buffer allow it
+#define DK_STORAGE_BUF_ALIGNMENT 0x10
 #define DK_DEFAULT_MAX_COMPUTE_CONCURRENT_JOBS 128
 #define DK_SHADER_CODE_ALIGNMENT 0x100
 #define DK_SHADER_CODE_UNUSABLE_SIZE 0x400
